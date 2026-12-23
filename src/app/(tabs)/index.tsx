@@ -1,0 +1,225 @@
+import { Image } from 'expo-image';
+import { type Href, router } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useMemo, useRef, useState } from 'react';
+import { Animated, LayoutAnimation, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { DonateSheet, type DonateIntent } from '../../components/DonateSheet';
+import { EventCard } from '../../components/EventCard';
+import { TAB_BAR_SPACE } from '../../components/FloatingTabBar';
+import { Icon, type IconName } from '../../components/Icon';
+import { HighlightCard } from '../../components/PostCard';
+import { ScheduleList } from '../../components/ScheduleList';
+import { Avatar, PressableScale, SectionTitle } from '../../components/ui';
+import { LOCAL_IMAGES } from '../../data/images';
+import { useProfile } from '../../context/AuthContext';
+import { useEvents } from '../../data/remote';
+import { QUOTES } from '../../data/seed';
+import { useNow } from '../../hooks/useNow';
+import { useStore } from '../../store';
+import { colors, gradients, radius, shadow, tints, type TintName } from '../../theme';
+import { countdown, dayOfYear, fullDate, greeting, to12h } from '../../utils/format';
+import { nextAarti, scheduleWithStatus, seasonalCampaign, upcomingEvents } from '../../utils/temple';
+
+const GRID_PAD = 12;
+
+type Tile = { key: string; title: string; sub: string; icon: IconName; tint: TintName; href: Href };
+
+const PRIMARY: Tile[] = [
+  { key: 'seva', title: 'Seva', sub: 'Offer service', icon: 'hand-heart', tint: 'rose', href: '/seva' },
+  { key: 'events', title: 'Events', sub: 'What’s coming', icon: 'calendar-star', tint: 'violet', href: '/events' },
+  { key: 'committee', title: 'Committee', sub: 'Office bearers', icon: 'account-tie', tint: 'red', href: '/committee' },
+  { key: 'community', title: 'Community', sub: 'Posts & moments', icon: 'message-text', tint: 'teal', href: '/community' },
+  { key: 'gallery', title: 'Gallery', sub: 'Temple photos', icon: 'image-multiple', tint: 'purple', href: '/gallery' },
+  { key: 'myposts', title: 'My Posts', sub: 'Your shared moments', icon: 'text-box-multiple-outline', tint: 'brown', href: '/my-posts' },
+];
+const MORE: Tile[] = [
+  { key: 'aarti', title: 'Aarti Timings', sub: 'Today’s schedule', icon: 'bell-ring', tint: 'orange', href: '/aarti' },
+  { key: 'donate', title: 'Donate', sub: 'Support the temple', icon: 'gift', tint: 'green', href: '/donate' },
+  { key: 'tx', title: 'Transactions', sub: 'Donation history', icon: 'receipt-text-outline', tint: 'blue', href: '/transactions' },
+  { key: 'jap', title: 'Naam Jap', sub: 'Chant & count', icon: 'meditation', tint: 'gold', href: '/naam-jap' },
+  { key: 'profile', title: 'My Profile', sub: 'Account & history', icon: 'account-circle', tint: 'orange', href: '/profile' },
+];
+
+export default function Home() {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  // PressableScale styles its inner view, so a % width wouldn't resolve against the grid —
+  // size tiles in pixels: three per row inside the grid's 12px side padding.
+  const tileW = Math.floor((width - GRID_PAD * 2) / 3);
+  const now = useNow(30_000);
+  const profile = useProfile();
+  const { data: allEvents } = useEvents();
+  const name = profile?.name ?? 'Devotee';
+  const posts = useStore((s) => s.posts);
+  const [expanded, setExpanded] = useState(false);
+  const [quoteIdx, setQuoteIdx] = useState(() => dayOfYear(new Date()) % QUOTES.length);
+  const [donate, setDonate] = useState<DonateIntent | null>(null);
+  const quoteFade = useRef(new Animated.Value(1)).current;
+
+  const g = greeting(now.getHours());
+  const schedule = useMemo(() => scheduleWithStatus(now), [now]);
+  const next = useMemo(() => nextAarti(now), [now]);
+  const events = useMemo(() => upcomingEvents(allEvents ?? [], now).slice(0, 5), [allEvents, now]);
+  const campaign = seasonalCampaign(now);
+  const quote = QUOTES[quoteIdx];
+
+  const cycleQuote = () => {
+    Animated.timing(quoteFade, { toValue: 0, duration: 140, useNativeDriver: true }).start(() => {
+      setQuoteIdx((i) => (i + 1) % QUOTES.length);
+      Animated.timing(quoteFade, { toValue: 1, duration: 220, useNativeDriver: true }).start();
+    });
+  };
+
+  const toggleMore = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setExpanded((e) => !e);
+  };
+
+  const tiles = expanded ? [...PRIMARY, ...MORE] : PRIMARY;
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE + insets.bottom }} showsVerticalScrollIndicator={false}>
+        {/* Hero */}
+        <View style={{ height: 290 + insets.top }}>
+          <Image source={LOCAL_IMAGES.hero} style={StyleSheet.absoluteFill} contentFit="cover" />
+          <LinearGradient colors={gradients.heroFade} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+          <PressableScale onPress={() => router.push('/profile')} style={[styles.heroAvatar, { top: insets.top + 10 }]} accessibilityLabel="My profile">
+            <Avatar name={name} uri={profile?.avatar} size={38} ring />
+          </PressableScale>
+          <View style={styles.heroText}>
+            <View style={styles.row}>
+              <Icon name="om" size={14} color={colors.gold} />
+              <Text style={styles.eyebrow}>{g.hi}</Text>
+            </View>
+            <Text style={styles.hello} numberOfLines={2}>{g.en}, {name} 🌸</Text>
+            <View style={[styles.row, { marginTop: 6 }]}>
+              <Icon name="calendar-month-outline" size={13} color="rgba(255,255,255,0.8)" />
+              <Text style={styles.date}>{fullDate(now)}</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Quote */}
+        <Pressable onPress={cycleQuote} style={styles.quote} accessibilityHint="Shows another quote">
+          <View style={styles.quoteIcon}>
+            <Icon name="format-quote-open" size={20} color={colors.white} />
+          </View>
+          <Animated.View style={{ flex: 1, opacity: quoteFade }}>
+            <Text style={styles.quoteText}>“{quote.text}”</Text>
+            <Text style={styles.quoteBy}>— {quote.by}</Text>
+          </Animated.View>
+        </Pressable>
+
+        {/* Next aarti */}
+        <PressableScale onPress={() => router.push('/aarti')} style={styles.px} scaleTo={0.98} accessibilityLabel={`Next aarti ${next.item.name} at ${to12h(next.item.time)}`}>
+          <LinearGradient colors={gradients.saffron} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.aarti}>
+            <View style={styles.aartiIcon}>
+              <Icon name="candle" size={22} color={colors.white} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.aartiLabel}>{next.tomorrow ? 'NEXT AARTI · TOMORROW' : 'NEXT AARTI'}</Text>
+              <Text style={styles.aartiName} numberOfLines={1}>{next.item.name} · {to12h(next.item.time)}</Text>
+            </View>
+            <View style={styles.aartiPill}>
+              <Icon name="timer-sand" size={13} color={colors.white} />
+              <Text style={styles.aartiPillText}>{countdown(next.ms)}</Text>
+            </View>
+          </LinearGradient>
+        </PressableScale>
+
+        {/* Explore */}
+        <SectionTitle icon="view-grid-outline" title="Explore Mandir" style={styles.section} />
+        <View style={styles.grid}>
+          {tiles.map((t) => (
+            <PressableScale key={t.key} onPress={() => router.push(t.href)} style={[styles.tile, { width: tileW }]} accessibilityLabel={t.title}>
+              <View style={[styles.tileIcon, { backgroundColor: tints[t.tint].bg }]}>
+                <Icon name={t.icon} size={22} color={tints[t.tint].fg} />
+              </View>
+              <Text style={styles.tileTitle} numberOfLines={1}>{t.title}</Text>
+              <Text style={styles.tileSub} numberOfLines={1}>{t.sub}</Text>
+            </PressableScale>
+          ))}
+        </View>
+        <Pressable onPress={toggleMore} style={styles.more} accessibilityRole="button">
+          <Text style={styles.moreText}>{expanded ? 'See less' : `See more (${MORE.length})`}</Text>
+          <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.brownInk} />
+        </Pressable>
+
+        {/* Schedule */}
+        <SectionTitle icon="clock-outline" title="Today’s Schedule" action="Timings" onAction={() => router.push('/aarti')} style={styles.section} />
+        <View style={styles.px}>
+          <ScheduleList items={schedule} />
+        </View>
+
+        {/* Events */}
+        <SectionTitle icon="calendar-month" title="Upcoming Events" action="View all" onAction={() => router.push('/events')} style={styles.section} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingHorizontal: 16, paddingBottom: 6 }}>
+          {events.map((e) => <EventCard key={e.id} e={e} />)}
+          {events.length === 0 ? <Text style={styles.noEvents}>No upcoming events right now.</Text> : null}
+        </ScrollView>
+
+        {/* Seasonal campaign */}
+        <View style={[styles.px, { marginTop: 24 }]}>
+          <LinearGradient colors={gradients.green} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.campaign}>
+            <Icon name="hands-pray" size={64} color="rgba(255,255,255,0.18)" style={styles.campaignArt} />
+            <Text style={styles.campaignTitle}>{campaign.title}</Text>
+            <Text style={styles.campaignBody}>{campaign.body}</Text>
+            <PressableScale
+              onPress={() => setDonate({ kind: 'donation', title: campaign.purpose, purpose: campaign.purpose, suggested: 251 })}
+              style={styles.campaignBtn}
+              haptic
+              accessibilityLabel="Offer seva"
+            >
+              <Icon name="hand-heart" size={15} color={colors.green} />
+              <Text style={styles.campaignBtnText}>Offer Seva</Text>
+            </PressableScale>
+          </LinearGradient>
+        </View>
+
+        {/* Community */}
+        <SectionTitle icon="newspaper-variant-outline" title="Community Highlights" action="Read more" onAction={() => router.push('/community')} style={styles.section} />
+        <View style={[styles.px, { gap: 14 }]}>
+          {posts.slice(0, 2).map((p) => <HighlightCard key={p.id} post={p} onPress={() => router.push('/community')} />)}
+        </View>
+      </ScrollView>
+      <DonateSheet intent={donate} onClose={() => setDonate(null)} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  px: { paddingHorizontal: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  section: { marginHorizontal: 16, marginTop: 28, marginBottom: 12 },
+  heroAvatar: { position: 'absolute', right: 16 },
+  heroText: { position: 'absolute', left: 16, right: 16, bottom: 50 },
+  eyebrow: { color: colors.gold, fontSize: 12, fontWeight: '700', letterSpacing: 1.5, textTransform: 'uppercase' },
+  hello: { color: colors.white, fontSize: 24, fontWeight: '700', lineHeight: 30, marginTop: 6 },
+  date: { color: 'rgba(255,255,255,0.8)', fontSize: 12.5 },
+  quote: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: -30, marginBottom: 16, backgroundColor: colors.white, borderRadius: radius.lg, padding: 14, ...shadow(2) },
+  quoteIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.saffron, alignItems: 'center', justifyContent: 'center' },
+  quoteText: { fontSize: 14.5, color: colors.ink, fontStyle: 'italic', lineHeight: 21 },
+  quoteBy: { fontSize: 12, color: colors.brownInk, marginTop: 3 },
+  aarti: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.lg, padding: 14, ...shadow(2, colors.ember) },
+  aartiIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' },
+  aartiLabel: { color: 'rgba(255,255,255,0.85)', fontSize: 10.5, fontWeight: '700', letterSpacing: 1 },
+  aartiName: { color: colors.white, fontSize: 16, fontWeight: '700', marginTop: 3 },
+  aartiPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(80,25,0,0.3)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12 },
+  aartiPillText: { color: colors.white, fontSize: 12, fontWeight: '700' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: GRID_PAD },
+  tile: { paddingHorizontal: 4, paddingVertical: 10, alignItems: 'center' },
+  tileIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  tileTitle: { fontSize: 14, fontWeight: '600', color: colors.ink, textAlign: 'center', marginTop: 8, lineHeight: 18 },
+  tileSub: { fontSize: 11.5, color: colors.muted, textAlign: 'center', marginTop: 2, lineHeight: 15 },
+  more: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'center', borderWidth: 1, borderColor: '#EBD8C4', backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 8, marginTop: 8 },
+  moreText: { fontSize: 13, color: colors.brownInk, fontWeight: '600' },
+  noEvents: { fontSize: 13, color: colors.muted, paddingVertical: 8 },
+  campaign: { borderRadius: radius.lg, padding: 16, overflow: 'hidden' },
+  campaignArt: { position: 'absolute', right: 14, top: 22 },
+  campaignTitle: { color: colors.white, fontSize: 17, fontWeight: '700', marginRight: 60 },
+  campaignBody: { color: 'rgba(255,255,255,0.92)', fontSize: 13, marginTop: 4, marginRight: 60, lineHeight: 18 },
+  campaignBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8, marginTop: 12 },
+  campaignBtnText: { color: colors.green, fontWeight: '700', fontSize: 13 },
+});

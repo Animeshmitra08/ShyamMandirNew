@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "Shyam Mandir",
+    "slug": "shyam_mandir_app",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "shyammandir",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#FAF6F1",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.aondigicon.ShyamMandir",
+      "googleServicesFile": "./GoogleService-info.plist"
+    },
+    "android": {
+      "package": "com.aondigicon.ShyamMandir",
+      "adaptiveIcon": {
+        "backgroundColor": "#FFF3E0",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
+      "googleServicesFile": "./google-services.json"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-image",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 150,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF"
+        }
+      ],
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Shyam Mandir to use your photos so you can share darshan moments and set a profile picture."
+        }
+      ],
+      "@react-native-community/datetimepicker"
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "588b38da-d152-4f76-b37c-56dd07a0eb9c"
+      }
+    },
+    "owner": "digital2001"
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "24933523803",
+    "project_id": "shyammandir-a5fcd",
+    "storage_bucket": "shyammandir-a5fcd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:24933523803:android:c6a3d7e6a019b99600fa7e",
+        "android_client_info": {
+          "package_name": "com.animesh08.shyammandirapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDpQoP_4t6db_LZ3gqK1ljFhL4aVNxBPhA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:24933523803:android:dea472ece1114c1c00fa7e",
+        "android_client_info": {
+          "package_name": "com.aondigicon.ShyamMandir"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDpQoP_4t6db_LZ3gqK1ljFhL4aVNxBPhA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:24933523803:android:830b7b618518c6dd00fa7e",
+        "android_client_info": {
+          "package_name": "com.aondigicon.shyammandir"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDpQoP_4t6db_LZ3gqK1ljFhL4aVNxBPhA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
