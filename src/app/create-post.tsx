@@ -2,14 +2,16 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FormError } from '../components/FormFields';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/Toast';
 import { Avatar } from '../components/ui';
 import { useProfile } from '../context/AuthContext';
-import { addPost } from '../store';
+import { createPost } from '../data/posts';
 import { colors, radius } from '../theme';
+import { apiErrorMessage } from '../utils/apiFormat';
 
 const MAX_PHOTOS = 4;
 
@@ -19,7 +21,9 @@ export default function CreatePost() {
   const name = profile?.name ?? 'Devotee';
   const [caption, setCaption] = useState('');
   const [images, setImages] = useState<string[]>([]);
-  const canPost = caption.trim().length > 0 || images.length > 0;
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const canPost = (caption.trim().length > 0 || images.length > 0) && !saving;
 
   const pick = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({
@@ -41,11 +45,19 @@ export default function CreatePost() {
     if (!res.canceled && res.assets[0]) setImages((prev) => [...prev, res.assets[0].uri].slice(0, MAX_PHOTOS));
   };
 
-  const submit = () => {
-    if (!canPost || !profile) return;
-    addPost({ id: profile.id, name: profile.name, role: profile.role }, caption, images);
-    toast('Post shared with the community', 'check-circle');
-    router.back();
+  const submit = async () => {
+    if (!canPost || !profile || saving) return;
+    setError(null);
+    setSaving(true);
+    try {
+      await createPost({ id: profile.id, name: profile.name, role: profile.role }, caption, images);
+      toast('Post shared with the community', 'check-circle');
+      router.back();
+    } catch (e) {
+      setError(apiErrorMessage(e, 'Couldn’t share your post. Check your connection and try again.'));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -55,11 +67,13 @@ export default function CreatePost() {
           <Text style={styles.cancel}>Cancel</Text>
         </Pressable>
         <Text style={styles.title}>New post</Text>
-        <Pressable onPress={submit} disabled={!canPost} style={[styles.post, !canPost && { opacity: 0.4 }]} accessibilityLabel="Share post">
-          <Text style={styles.postText}>Share</Text>
+        <Pressable onPress={submit} disabled={!canPost} style={[styles.post, !canPost && { opacity: saving ? 0.7 : 0.4 }]} accessibilityLabel="Share post">
+          {saving ? <ActivityIndicator size="small" color={colors.white} /> : <Text style={styles.postText}>Share</Text>}
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+        {saving ? <Text style={styles.status}>{images.length ? `Uploading ${images.length} photo${images.length === 1 ? '' : 's'}…` : 'Sharing…'}</Text> : null}
+        <FormError message={error} />
         <View style={styles.author}>
           <Avatar name={name} uri={profile?.avatar} size={42} />
           <View>
@@ -118,6 +132,7 @@ const styles = StyleSheet.create({
   thumb: { width: 110, height: 110, borderRadius: 14 },
   remove: { position: 'absolute', top: 6, right: 6, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
   count: { fontSize: 12, color: colors.faint, marginTop: 10 },
+  status: { fontSize: 13, color: colors.brownInk, fontWeight: '600', marginBottom: 10 },
   tools: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   tool: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.cream, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
   toolText: { fontSize: 14, fontWeight: '600', color: colors.inkSoft },

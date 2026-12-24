@@ -10,14 +10,14 @@ import { TAB_BAR_SPACE } from '../../components/FloatingTabBar';
 import { Icon, type IconName } from '../../components/Icon';
 import { HighlightCard } from '../../components/PostCard';
 import { ScheduleList } from '../../components/ScheduleList';
-import { EventCardsSkeleton } from '../../components/Skeleton';
+import { EventCardsSkeleton, PostListSkeleton } from '../../components/Skeleton';
+import { usePosts } from '../../data/posts';
 import { Avatar, PressableScale, SectionTitle } from '../../components/ui';
 import { LOCAL_IMAGES } from '../../data/images';
 import { useProfile } from '../../context/AuthContext';
 import { canManageContent, useEvents } from '../../data/remote';
 import { QUOTES } from '../../data/seed';
 import { useNow } from '../../hooks/useNow';
-import { useStore } from '../../store';
 import { colors, gradients, radius, shadow, tints, type TintName } from '../../theme';
 import { countdown, dayOfYear, fullDate, greeting, to12h } from '../../utils/format';
 import { nextAarti, scheduleWithStatus, seasonalCampaign, upcomingEvents } from '../../utils/temple';
@@ -54,7 +54,7 @@ export default function Home() {
   const profile = useProfile();
   const { data: allEvents, loading: eventsLoading } = useEvents();
   const name = profile?.name ?? 'Devotee';
-  const posts = useStore((s) => s.posts);
+  const { posts, loading: postsLoading } = usePosts(profile?.id);
   const [expanded, setExpanded] = useState(false);
   const [quoteIdx, setQuoteIdx] = useState(() => dayOfYear(new Date()) % QUOTES.length);
   const [donate, setDonate] = useState<DonateIntent | null>(null);
@@ -188,6 +188,9 @@ export default function Home() {
         <SectionTitle icon="newspaper-variant-outline" title="Community Highlights" action="Read more" onAction={() => router.push('/community')} style={styles.section} />
         <View style={[styles.px, { gap: 14 }]}>
           {posts.slice(0, 2).map((p) => <HighlightCard key={p.id} post={p} onPress={() => router.push('/community')} />)}
+          {posts.length === 0 ? (
+            postsLoading ? <PostListSkeleton count={1} /> : <Text style={styles.noEvents}>No community posts yet.</Text>
+          ) : null}
         </View>
       </ScrollView>
       <DonateSheet intent={donate} onClose={() => setDonate(null)} />

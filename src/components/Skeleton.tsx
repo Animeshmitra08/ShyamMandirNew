@@ -253,6 +253,46 @@ export function ListRowsSkeleton({ count = 6 }: { count?: number }) {
   );
 }
 
+/* ---------- Community posts ---------- */
+
+/** Matches PostCard: author row, caption lines, photo, action bar. */
+export function PostListSkeleton({ count = 2 }: { count?: number }) {
+  return (
+    <Loading style={{ gap: 16 }}>
+      {range(count).map((i) => (
+        <View key={i} style={[s.card, { overflow: 'hidden' }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 }}>
+            <Skeleton width={40} height={40} r={20} />
+            <View style={{ flex: 1, gap: 7 }}>
+              <Skeleton width="45%" height={13} />
+              <Skeleton width="25%" height={10} />
+            </View>
+          </View>
+          <View style={{ paddingHorizontal: 14, gap: 7, marginBottom: 12 }}>
+            <Skeleton height={12} />
+            <Skeleton width="60%" height={12} />
+          </View>
+          <Skeleton height={240} r={0} />
+          <View style={{ flexDirection: 'row', gap: 18, padding: 14 }}>
+            <Skeleton width={54} height={18} r={9} />
+            <Skeleton width={54} height={18} r={9} />
+            <Skeleton width={54} height={18} r={9} />
+          </View>
+        </View>
+      ))}
+    </Loading>
+  );
+}
+
+/** Square photo tiles in a wrapping grid. */
+export function PhotoGridSkeleton({ size, count = 9, gap = 8 }: { size: number; count?: number; gap?: number }) {
+  return (
+    <Loading style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
+      {range(count).map((i) => <Skeleton key={i} width={size} height={size} r={12} />)}
+    </Loading>
+  );
+}
+
 /* ---------- Forms ---------- */
 
 /** Stand-in for a row of selectable chips (e.g. the role picker). */

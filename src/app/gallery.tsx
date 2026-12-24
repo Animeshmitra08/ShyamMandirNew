@@ -7,7 +7,8 @@ import { ScreenHeader } from '../components/ScreenHeader';
 import { Chip, ChipRow, EmptyState, HeaderBadge } from '../components/ui';
 import { img } from '../data/images';
 import { useSevas } from '../data/remote';
-import { useStore } from '../store';
+import { useProfile } from '../context/AuthContext';
+import { usePosts } from '../data/posts';
 import { colors } from '../theme';
 
 type Filter = 'all' | 'darshan' | 'seva' | 'community';
@@ -16,7 +17,7 @@ type Photo = { src: string; kind: Exclude<Filter, 'all'>; caption: string };
 export default function Gallery() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const posts = useStore((s) => s.posts);
+  const { posts } = usePosts(useProfile()?.id);
   const { data: sevas } = useSevas();
   const [filter, setFilter] = useState<Filter>('all');
   const [index, setIndex] = useState<number | null>(null);

@@ -3,8 +3,11 @@ import * as Haptics from 'expo-haptics';
 import { useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { img } from '../data/images';
-import { countComments, likePost, toggleLike } from '../store';
+import { useProfile } from '../context/AuthContext';
+import { countComments, likePost, toggleLike, type Author } from '../data/posts';
 import { colors, radius, shadow } from '../theme';
+import { apiErrorMessage } from '../utils/apiFormat';
+import { toast } from './Toast';
 import type { Post } from '../types';
 import { shortDate, timeAgo } from '../utils/format';
 import { Icon } from './Icon';
@@ -33,6 +36,9 @@ export function PostCard({ post, onComments, onOpenImage, onMore }: Props) {
   const burst = useRef(new Animated.Value(0)).current;
   const pop = useRef(new Animated.Value(1)).current;
   const commentCount = countComments(post.comments);
+  const profile = useProfile();
+  const me: Author | null = profile ? { id: profile.id, name: profile.name, role: profile.role } : null;
+  const fail = (e: unknown) => toast(apiErrorMessage(e, 'Couldn’t save your like. Check your connection.'), 'alert-circle-outline');
 
   const popHeart = () => {
     pop.setValue(0.6);
@@ -44,7 +50,7 @@ export function PostCard({ post, onComments, onOpenImage, onMore }: Props) {
     if (now - lastTap.current < 280) {
       if (tapTimer.current) clearTimeout(tapTimer.current);
       lastTap.current = 0;
-      likePost(post.id);
+      if (me) likePost(me, post.id).catch(fail);
       popHeart();
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       burst.setValue(0);
@@ -107,7 +113,7 @@ export function PostCard({ post, onComments, onOpenImage, onMore }: Props) {
         <Pressable
           style={styles.action}
           onPress={() => {
-            toggleLike(post.id);
+            if (me) toggleLike(me, post.id).catch(fail);
             popHeart();
             Haptics.selectionAsync().catch(() => {});
           }}

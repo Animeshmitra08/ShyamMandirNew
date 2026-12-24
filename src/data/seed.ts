@@ -1,10 +1,9 @@
 /**
- * Static temple content with no API behind it (branding, quotes, aarti schedule)
- * and the demo community posts, which stay device-local for now.
- * Members, events, sevas, transactions and the profile come from the API (see data/remote.ts).
+ * Static temple content with no API behind it (branding, quotes, aarti schedule).
+ * Members, events, sevas, transactions, community posts and the profile come from the API
+ * (see data/remote.ts and data/posts.ts).
  */
-import type { Post, ScheduleItem } from '../types';
-import { DAY_MS } from '../utils/format';
+import type { ScheduleItem } from '../types';
 
 export const TEMPLE = {
   nameHi: 'खाटू श्याम मंदिर',
@@ -27,16 +26,3 @@ export const SCHEDULE: ScheduleItem[] = [
   { id: 'sandhya', name: 'Sandhya Aarti', time: '19:00', kind: 'aarti', icon: 'candle', note: 'Evening aarti with bhajan and deep jyoti.' },
   { id: 'shayan', name: 'Shayan Aarti', time: '21:30', kind: 'aarti', icon: 'weather-night', note: 'Final aarti before the sanctum closes for the night.' },
 ];
-
-export function seedPosts(now = Date.now()): Post[] {
-  return [
-    { id: 'p_darshan', authorId: 'admin', authorName: 'Administrator', authorRole: 'ADMIN', createdAt: now - 3 * 3600_000, caption: 'आज के श्रृंगार दर्शन — जय श्री श्याम 🌸', images: ['asset:deity'], likes: 12, likedByMe: false, comments: [] },
-    { id: 'p_shringar', authorId: 'admin', authorName: 'Administrator', authorRole: 'ADMIN', createdAt: now - 2 * DAY_MS, caption: 'श्रृंगार प्रायोजक - गोकुल कुमार साहू', images: ['asset:post1'], likes: 0, likedByMe: false, comments: [] },
-    { id: 'p_hanuman', authorId: 'admin', authorName: 'Administrator', authorRole: 'ADMIN', createdAt: now - 30 * DAY_MS, caption: 'Jai hanuman gyan gun sagar 🙏', images: ['asset:post2'], likes: 4, likedByMe: false,
-      comments: [
-        { id: 'c1', author: 'Animesh Mitra', text: 'Jai shree ram 🙏', createdAt: now - 29 * DAY_MS, likes: 1, likedByMe: false,
-          replies: [{ id: 'c1r1', author: 'Rupak Kumar', text: '🙏❤️', createdAt: now - 29 * DAY_MS + 3600_000, likes: 0, likedByMe: false, replies: [] }] },
-        { id: 'c2', author: 'Amit', text: '👏', createdAt: now - 28 * DAY_MS, likes: 0, likedByMe: false, replies: [] },
-      ] },
-  ];
-}

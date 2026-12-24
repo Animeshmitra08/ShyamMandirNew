@@ -9,6 +9,7 @@ import { HeaderRoundButton, ProfileView } from '../../components/ProfileView';
 import { toast } from '../../components/Toast';
 import { Card, InfoRow, LinkRow, Section } from '../../components/ui';
 import { useAuth, useProfile } from '../../context/AuthContext';
+import { usePosts } from '../../data/posts';
 import { annualTotal, useMyTransactions } from '../../data/remote';
 import { fileUploadApi } from '../../Services/Api';
 import { useStore } from '../../store';
@@ -27,7 +28,7 @@ export default function ProfileScreen() {
   const { user, logout, updateUser } = useAuth();
   const profile = useProfile();
   const { data: transactions } = useMyTransactions(user);
-  const posts = useStore((s) => s.posts);
+  const { posts } = usePosts(profile?.id);
   const jap = useStore((s) => s.jap);
   const since = profile?.memberSince ? new Date(profile.memberSince) : null;
   const myPosts = posts.filter((p) => p.authorId === profile?.id).length;

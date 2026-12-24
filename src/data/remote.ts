@@ -1,7 +1,8 @@
 import { File, Paths } from 'expo-file-system';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import type { IconName } from '../components/Icon';
-import { EventsApi, MemberMaster, RoleMasterApi, ServiceApi, TransactionApi } from '../Services/Api';
+import { EventsApi, galleryApi, MemberMaster, RoleMasterApi, ServiceApi, TransactionApi } from '../Services/Api';
+import type { GalleryItem } from '../types/GalleryTypes';
 import type { Event as ApiEvent } from '../types/EventTypes';
 import type { Member } from '../types/Login';
 import type { Service } from '../types/ServiceTypes';
@@ -90,6 +91,10 @@ function createResource<T>(fetcher: () => Promise<T>, cache?: CacheOptions<T>) {
 
   return {
     load,
+    /** Current data without subscribing (for event handlers). */
+    get: () => snap.data,
+    /** Change the cached data straight away — used for optimistic updates before the API answers. */
+    mutate: (fn: (data: T | undefined) => T) => emit({ data: fn(snap.data) }),
     clear: () => {
       triedCache = false;
       emit({ data: undefined, loading: false, error: null, stale: false });
@@ -296,6 +301,16 @@ const rolesResource = createResource(async () => {
 export const useRoles = () => rolesResource.use();
 export const reloadRoles = () => rolesResource.load(true);
 
+/* ---------- gallery (community posts) ---------- */
+
+/** Raw GalleryMaster rows, newest first. `data/posts.ts` turns them into feed posts. */
+export const galleryResource = createResource(async () => {
+  const rows: GalleryItem[] = await galleryApi.get();
+  return rows
+    .filter((g) => !isDeleted(g.status))
+    .sort((a, b) => (new Date(b.createdOn).getTime() || 0) - (new Date(a.createdOn).getTime() || 0));
+});
+
 /* ---------- transactions ---------- */
 
 const transactionsResource = createResource(async () => {
@@ -363,5 +378,6 @@ export function clearRemoteData() {
   sevasResource.clear();
   membersResource.clear();
   rolesResource.clear();
+  galleryResource.clear();
   transactionsResource.clear();
 }

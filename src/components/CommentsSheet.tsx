@@ -1,36 +1,45 @@
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useProfile } from '../context/AuthContext';
-import { addComment, countComments, toggleCommentLike, useStore } from '../store';
+import { addComment, countComments, toggleCommentLike, usePosts, type Author } from '../data/posts';
 import { colors } from '../theme';
 import type { Comment } from '../types';
+import { apiErrorMessage } from '../utils/apiFormat';
 import { timeAgo } from '../utils/format';
 import { BottomSheet } from './BottomSheet';
 import { Icon } from './Icon';
+import { toast } from './Toast';
 import { Avatar, EmptyState } from './ui';
 
 export function CommentsSheet({ postId, onClose }: { postId: string | null; onClose: () => void }) {
-  const lastId = useRef<string | null>(postId);
-  if (postId) lastId.current = postId;
-  const id = lastId.current;
-  const post = useStore((s) => s.posts.find((p) => p.id === id));
-  const me = useProfile();
-  const myName = me?.name ?? 'Devotee';
+  const [id, setId] = useState<string | null>(postId);
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<{ id: string; name: string } | null>(null);
+  // Opening a different post starts a fresh draft. Keep the last post while the sheet slides closed.
+  if (postId && postId !== id) {
+    setId(postId);
+    setText('');
+    setReplyTo(null);
+  }
+  const me = useProfile();
+  const { posts } = usePosts(me?.id);
+  const post = posts.find((p) => p.id === id);
+  const author: Author | null = me ? { id: me.id, name: me.name, role: me.role } : null;
+  const myName = me?.name ?? 'Devotee';
+  const fail = (msg: string) => (e: unknown) => toast(apiErrorMessage(e, msg), 'alert-circle-outline');
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
-
-  useEffect(() => {
-    if (postId) {
-      setText('');
-      setReplyTo(null);
-    }
-  }, [postId]);
 
   const count = post ? countComments(post.comments) : 0;
   const send = () => {
-    if (!post || !me || !text.trim()) return;
-    addComment({ id: me.id, name: me.name, role: me.role }, post.id, text, replyTo?.id);
+    if (!post || !author || !text.trim()) return;
+    const draft = text;
+    const draftReply = replyTo;
+    // Shown at once; if the save fails the comment disappears and the text comes back to retry.
+    addComment(author, post.id, draft, draftReply?.id).catch((e) => {
+      setText(draft);
+      setReplyTo(draftReply);
+      fail('Couldn’t post your comment. Check your connection and try again.')(e);
+    });
     setText('');
     setReplyTo(null);
   };
@@ -48,7 +57,7 @@ export function CommentsSheet({ postId, onClose }: { postId: string | null; onCl
             <Text style={styles.text}>{c.text}</Text>
           </View>
           <View style={styles.tools}>
-            <Pressable onPress={() => post && toggleCommentLike(post.id, c.id)} style={styles.tool} hitSlop={8} accessibilityLabel="Like comment">
+            <Pressable onPress={() => post && author && toggleCommentLike(author, post.id, c.id).catch(fail('Couldn’t save your like. Check your connection.'))} style={styles.tool} hitSlop={8} accessibilityLabel="Like comment">
               <Icon name={c.likedByMe ? 'heart' : 'heart-outline'} size={14} color={c.likedByMe ? colors.red : colors.muted} />
               {c.likes > 0 ? <Text style={styles.toolText}>{c.likes}</Text> : null}
             </Pressable>
