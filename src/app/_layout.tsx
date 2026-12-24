@@ -50,6 +50,7 @@ function RootNavigator() {
       />
       <Stack.Screen name="add-event" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       <Stack.Screen name="add-seva" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="member-form" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
     </Stack>
   );
 }

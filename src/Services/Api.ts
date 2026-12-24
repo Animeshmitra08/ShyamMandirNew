@@ -126,14 +126,6 @@ export const ServiceApi = {
             throw error?.response?.data;
         }
     },
-    put: async (data: Service) => {
-        try {
-            const res = await api.put(`/ServicesMaster/${data.Id}`, data);
-            return res.data;
-        } catch (error : any) {
-            throw error?.response?.data;
-        }
-    },
     getAct: async (): Promise<ServiceList> => {
         try {
             const res = await api.get("/ServicesMaster/ACT");

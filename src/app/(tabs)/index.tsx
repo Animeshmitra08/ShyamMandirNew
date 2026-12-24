@@ -28,7 +28,7 @@ type Tile = { key: string; title: string; sub: string; icon: IconName; tint: Tin
 const PRIMARY: Tile[] = [
   { key: 'seva', title: 'Seva', sub: 'Offer service', icon: 'hand-heart', tint: 'rose', href: '/seva' },
   { key: 'events', title: 'Events', sub: 'What’s coming', icon: 'calendar-star', tint: 'violet', href: '/events' },
-  { key: 'committee', title: 'Committee', sub: 'Office bearers', icon: 'account-tie', tint: 'red', href: '/committee' },
+  { key: 'committee', title: 'Committee', sub: 'All members', icon: 'account-tie', tint: 'red', href: '/committee' },
   { key: 'community', title: 'Community', sub: 'Posts & moments', icon: 'message-text', tint: 'teal', href: '/community' },
   { key: 'gallery', title: 'Gallery', sub: 'Temple photos', icon: 'image-multiple', tint: 'purple', href: '/gallery' },
   { key: 'myposts', title: 'My Posts', sub: 'Your shared moments', icon: 'text-box-multiple-outline', tint: 'brown', href: '/my-posts' },

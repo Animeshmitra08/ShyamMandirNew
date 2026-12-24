@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getImageSource } from '../Services/Api';
 import { colors, radius } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { EmptyState } from './ui';
@@ -125,7 +126,7 @@ export function DateTimeField({ label, mode, value, onChange, minimumDate }: {
   );
 }
 
-/** Pick a photo from the library; shows a preview of the chosen local URI. */
+/** Pick a photo from the library. `uri` is a local file URI or an uploaded API filename. */
 export function ImageField({ label, uri, onChange }: { label: string; uri: string | null; onChange: (uri: string | null) => void }) {
   const pick = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [16, 9], quality: 0.8 });
@@ -135,7 +136,7 @@ export function ImageField({ label, uri, onChange }: { label: string; uri: strin
     <Field label={label}>
       {uri ? (
         <View>
-          <Image source={{ uri }} style={styles.preview} contentFit="cover" />
+          <Image source={getImageSource(uri)} style={styles.preview} contentFit="cover" />
           <View style={styles.previewActions}>
             <Pressable onPress={pick} style={styles.previewBtn} hitSlop={6}>
               <Icon name="image-edit-outline" size={16} color={colors.white} />

@@ -1,6 +1,7 @@
+import { File, Paths } from 'expo-file-system';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import type { IconName } from '../components/Icon';
-import { EventsApi, MemberMaster, ServiceApi, TransactionApi } from '../Services/Api';
+import { EventsApi, MemberMaster, RoleMasterApi, ServiceApi, TransactionApi } from '../Services/Api';
 import type { Event as ApiEvent } from '../types/EventTypes';
 import type { Member } from '../types/Login';
 import type { Service } from '../types/ServiceTypes';
@@ -14,11 +15,51 @@ import { DAY_MS, to12h } from '../utils/format';
  * `reload()` or `clearRemoteData()` (called on logout).
  * ------------------------------------------------------------------ */
 
-type Snapshot<T> = { data: T | undefined; loading: boolean; error: string | null };
+/** `stale` is true while `data` came from the on-device cache and the API hasn't answered yet. */
+type Snapshot<T> = { data: T | undefined; loading: boolean; error: string | null; stale: boolean };
 
-function createResource<T>(fetcher: () => Promise<T>) {
-  let snap: Snapshot<T> = { data: undefined, loading: false, error: null };
+/**
+ * Optional on-device cache: the last API response is written to a JSON file, and the next
+ * time the app opens it is shown immediately while a fresh copy loads in the background.
+ */
+type CacheOptions<T> = {
+  file: string;
+  /** What to write to disk — strip anything sensitive here. */
+  toDisk: (data: T) => unknown;
+  /** Rebuild data from the file; return undefined if it doesn't look right. */
+  fromDisk: (raw: unknown) => T | undefined;
+};
+
+const cacheFile = (name: string) => new File(Paths.document, name);
+
+function readCache<T>(opts: CacheOptions<T>): T | undefined {
+  try {
+    const f = cacheFile(opts.file);
+    return f.exists ? opts.fromDisk(JSON.parse(f.textSync())) : undefined;
+  } catch {
+    return undefined; // corrupt or unreadable cache — just fetch
+  }
+}
+
+function writeCache<T>(opts: CacheOptions<T>, data: T) {
+  cacheFile(opts.file)
+    .write(JSON.stringify(opts.toDisk(data)))
+    .catch(() => {}); // cache is best-effort
+}
+
+function deleteCache(name: string) {
+  try {
+    const f = cacheFile(name);
+    if (f.exists) f.delete();
+  } catch {
+    // ignore
+  }
+}
+
+function createResource<T>(fetcher: () => Promise<T>, cache?: CacheOptions<T>) {
+  let snap: Snapshot<T> = { data: undefined, loading: false, error: null, stale: false };
   let inflight: Promise<void> | null = null;
+  let triedCache = false;
   const listeners = new Set<() => void>();
   const emit = (next: Partial<Snapshot<T>>) => {
     snap = { ...snap, ...next };
@@ -27,10 +68,19 @@ function createResource<T>(fetcher: () => Promise<T>) {
 
   const load = (force = false): Promise<void> => {
     if (inflight) return inflight;
-    if (snap.data !== undefined && !force) return Promise.resolve();
+    if (snap.data !== undefined && !snap.stale && !force) return Promise.resolve();
+    // First use this session: show the cached copy straight away (synchronous read).
+    if (cache && !triedCache && snap.data === undefined) {
+      triedCache = true;
+      const cached = readCache(cache);
+      if (cached !== undefined) snap = { ...snap, data: cached, stale: true };
+    }
     emit({ loading: true, error: null });
     inflight = fetcher()
-      .then((data) => emit({ data, loading: false }))
+      .then((data) => {
+        emit({ data, loading: false, stale: false });
+        if (cache) writeCache(cache, data);
+      })
       .catch((e: any) => emit({ loading: false, error: errorMessage(e) }))
       .finally(() => {
         inflight = null;
@@ -40,7 +90,11 @@ function createResource<T>(fetcher: () => Promise<T>) {
 
   return {
     load,
-    clear: () => emit({ data: undefined, loading: false, error: null }),
+    clear: () => {
+      triedCache = false;
+      emit({ data: undefined, loading: false, error: null, stale: false });
+      if (cache) deleteCache(cache.file);
+    },
     use() {
       const s = useSyncExternalStore(
         (cb) => {
@@ -198,23 +252,48 @@ export const useSevas = () => sevasResource.use();
 
 /** Roles shown first on the Committee screen; any other role follows alphabetically. */
 export const ROLE_ORDER = ['PRESIDENT', 'VICE PRESIDENT', 'SECRETARY', 'FINANCE', 'ADMIN'];
-/** Regular devotee accounts — not office bearers, so not listed on the Committee screen. */
-const NON_COMMITTEE_ROLES = ['USER', 'MEMBER', 'DEVOTEE'];
 
 export const roleRank = (role: string) => {
   const i = ROLE_ORDER.indexOf(role.trim().toUpperCase());
   return i === -1 ? ROLE_ORDER.length : i;
 };
 
-export const isCommitteeMember = (m: Member) =>
-  !!m.roleName?.trim() && !NON_COMMITTEE_ROLES.includes(m.roleName.trim().toUpperCase());
+/** Fields kept in the on-device members cache — enough to draw the list and profile pages. */
+const CACHED_MEMBER_FIELDS = [
+  'id', 'memberID', 'username', 'fullname', 'fathers', 'email', 'images', 'mobileNo', 'address',
+  'martialStatus', 'gender', 'roleName', 'roleID', 'joiningDate', 'annualPayment', 'createdOn', 'status',
+] as const satisfies readonly (keyof Member)[];
 
-const membersResource = createResource(async () => {
-  const rows = await MemberMaster.getAct();
-  return rows.filter((m) => !isDeleted(m.status));
-});
+const membersResource = createResource(
+  async () => {
+    // Every member, whatever their role — the Members screen is a full directory.
+    const rows = await MemberMaster.getAll();
+    return rows.filter((m) => !isDeleted(m.status));
+  },
+  {
+    file: 'members-cache.v1.json',
+    // Never write passwords or tokens to disk.
+    toDisk: (rows) => rows.map((m) => Object.fromEntries(CACHED_MEMBER_FIELDS.map((k) => [k, m[k]]))),
+    fromDisk: (raw) =>
+      Array.isArray(raw)
+        ? raw
+            .filter((m) => m && typeof m.id === 'string')
+            .map((m) => ({ password: '', token: '', createdBy: '', updatedBy: '', updatedOn: '', ...m }) as Member)
+        : undefined,
+  },
+);
 
 export const useMembers = () => membersResource.use();
+export const reloadMembers = () => membersResource.load(true);
+
+const rolesResource = createResource(async () => {
+  const rows = await RoleMasterApi.get();
+  return rows
+    .filter((r) => !isDeleted(r.status) && r.roleName?.trim())
+    .sort((a, b) => roleRank(a.roleName) - roleRank(b.roleName) || a.roleName.localeCompare(b.roleName));
+});
+
+export const useRoles = () => rolesResource.use();
 
 /* ---------- transactions ---------- */
 
@@ -279,5 +358,6 @@ export function clearRemoteData() {
   eventsResource.clear();
   sevasResource.clear();
   membersResource.clear();
+  rolesResource.clear();
   transactionsResource.clear();
 }

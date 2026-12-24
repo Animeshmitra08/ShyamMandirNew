@@ -1,43 +1,71 @@
+import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TAB_BAR_SPACE } from '../../components/FloatingTabBar';
 import { Icon } from '../../components/Icon';
 import { MemberCard } from '../../components/MemberCard';
 import { RemoteState } from '../../components/RemoteState';
-import { ScreenHeader } from '../../components/ScreenHeader';
+import { HeaderIconButton, ScreenHeader } from '../../components/ScreenHeader';
 import { Chip, ChipRow, EmptyState } from '../../components/ui';
-import { isCommitteeMember, roleRank, useMembers } from '../../data/remote';
+import { useProfile } from '../../context/AuthContext';
+import { canManageContent, roleRank, useMembers } from '../../data/remote';
+import type { Member } from '../../types/Login';
 import { colors, radius, shadow } from '../../theme';
+
+/** Members without a role are listed under "Member". */
+const roleOf = (m: Member) => m.roleName?.trim() || 'Member';
+
+/** Members drawn per page; more appear on scrolling near the end or tapping "Show more". */
+const PAGE = 20;
 
 export default function CommitteeScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { data, loading, error, reload } = useMembers();
-  const [q, setQ] = useState('');
-  const [role, setRole] = useState<string | null>(null);
+  const { data, loading, error, reload, stale } = useMembers();
+  const [q, setQuery] = useState('');
+  const [role, setRoleFilter] = useState<string | null>(null);
+  const [limit, setLimit] = useState(PAGE);
+  // A new search or filter starts again from the first page.
+  const setQ = (v: string) => { setQuery(v); setLimit(PAGE); };
+  const setRole = (r: string | null) => { setRoleFilter(r); setLimit(PAGE); };
   const cardW = (width - 16 * 2 - 12) / 2;
 
-  const members = useMemo(() => (data ?? []).filter(isCommitteeMember), [data]);
+  const canManage = canManageContent(useProfile()?.role);
+  const members = useMemo(() => data ?? [], [data]);
   const roles = useMemo(
-    () => [...new Set(members.map((m) => m.roleName.trim()))].sort((a, b) => roleRank(a) - roleRank(b) || a.localeCompare(b)),
+    () => [...new Set(members.map(roleOf))].sort((a, b) => roleRank(a) - roleRank(b) || a.localeCompare(b)),
     [members],
   );
 
-  const groups = useMemo(() => {
+  const { ordered, groups } = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const filtered = members.filter(
       (m) =>
-        (!role || m.roleName.trim() === role) &&
+        (!role || roleOf(m) === role) &&
         (!needle ||
-          m.fullname.toLowerCase().includes(needle) ||
-          m.roleName.toLowerCase().includes(needle) ||
-          m.mobileNo.includes(needle)),
+          (m.fullname ?? '').toLowerCase().includes(needle) ||
+          roleOf(m).toLowerCase().includes(needle) ||
+          (m.mobileNo ?? '').includes(needle)),
     );
-    return roles
-      .map((r) => ({ role: r, members: filtered.filter((m) => m.roleName.trim() === r).sort((a, b) => a.fullname.localeCompare(b.fullname)) }))
+    // Role order first, then name — the same order the cards appear in.
+    const byRole = roles
+      .map((r) => ({ role: r, members: filtered.filter((m) => roleOf(m) === r).sort((a, b) => (a.fullname ?? '').localeCompare(b.fullname ?? '')) }))
       .filter((g) => g.members.length);
+    return { ordered: byRole.flatMap((g) => g.members), groups: byRole };
   }, [members, roles, q, role]);
+
+  // Draw the list a page at a time so the screen opens fast even with hundreds of members.
+  const shownIds = useMemo(() => new Set(ordered.slice(0, limit).map((m) => m.id)), [ordered, limit]);
+  const visibleGroups = groups
+    .map((g) => ({ ...g, shown: g.members.filter((m) => shownIds.has(m.id)) }))
+    .filter((g) => g.shown.length);
+  const remaining = Math.max(0, ordered.length - limit);
+  const showMore = () => setLimit((l) => l + PAGE);
+  const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+    if (remaining > 0 && layoutMeasurement.height + contentOffset.y >= contentSize.height - 400) showMore();
+  };
 
   const thisYear = new Date().getFullYear();
   const stats = [
@@ -48,7 +76,12 @@ export default function CommitteeScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenHeader title="Committee" subtitle="Mandir Seva — Office Bearers" leading="account-tie">
+      <ScreenHeader
+        title="Committee"
+        subtitle="All members & office bearers"
+        leading="account-tie"
+        right={canManage ? <HeaderIconButton icon="account-plus" label="Add member" onPress={() => router.push('/member-form')} /> : undefined}
+      >
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {stats.map((s) => (
             <View key={s.label} style={styles.stat}>
@@ -64,7 +97,9 @@ export default function CommitteeScreen() {
         contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE + insets.bottom }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={loading && members.length > 0} onRefresh={reload} tintColor={colors.saffron} colors={[colors.saffron]} />}
+        onScrollEndDrag={onScrollEnd}
+        onMomentumScrollEnd={onScrollEnd}
+        refreshControl={<RefreshControl refreshing={loading && members.length > 0 && !stale} onRefresh={reload} tintColor={colors.saffron} colors={[colors.saffron]} />}
       >
         <View style={styles.search}>
           <Icon name="magnify" size={20} color={colors.muted} />
@@ -86,6 +121,13 @@ export default function CommitteeScreen() {
           </>
         ) : null}
 
+        {stale && loading ? (
+          <View style={styles.updating}>
+            <ActivityIndicator size="small" color={colors.saffron} />
+            <Text style={styles.updatingText}>Showing saved list · checking for updates…</Text>
+          </View>
+        ) : null}
+
         {groups.length === 0 ? (
           <RemoteState
             loading={loading && members.length === 0}
@@ -93,14 +135,14 @@ export default function CommitteeScreen() {
             onRetry={reload}
             empty={
               members.length === 0 ? (
-                <EmptyState icon="account-search-outline" title="No office bearers yet" message="Committee members added by the temple office will appear here." />
+                <EmptyState icon="account-search-outline" title="No members yet" message={canManage ? "Tap + to add the first member." : "Members added by the temple office will appear here."} />
               ) : (
                 <EmptyState icon="account-search-outline" title="No members found" message="Try a different name, or clear the role filter." actionLabel="Clear filters" onAction={() => { setQ(''); setRole(null); }} />
               )
             }
           />
         ) : (
-          groups.map((g) => (
+          visibleGroups.map((g) => (
             <View key={g.role} style={{ paddingHorizontal: 16, marginTop: 22 }}>
               <View style={styles.termRow}>
                 <Icon name="shield-account" size={16} color={colors.brownInk} />
@@ -111,11 +153,21 @@ export default function CommitteeScreen() {
                 </View>
               </View>
               <View style={styles.grid}>
-                {g.members.map((m) => <MemberCard key={m.id} m={m} width={cardW} />)}
+                {g.shown.map((m) => <MemberCard key={m.id} m={m} width={cardW} />)}
               </View>
             </View>
           ))
         )}
+
+        {remaining > 0 ? (
+          <View style={styles.more}>
+            <Text style={styles.moreCount}>Showing {ordered.length - remaining} of {ordered.length}</Text>
+            <Pressable onPress={showMore} style={({ pressed }) => [styles.moreBtn, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+              <Text style={styles.moreText}>Show {Math.min(PAGE, remaining)} more</Text>
+              <Icon name="chevron-down" size={18} color={colors.saffron} />
+            </Pressable>
+          </View>
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -134,4 +186,10 @@ const styles = StyleSheet.create({
   count: { minWidth: 24, height: 24, borderRadius: 12, backgroundColor: colors.creamDeep, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   countText: { fontSize: 12, fontWeight: '700', color: colors.brown },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  updating: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 18, marginTop: 14 },
+  updatingText: { fontSize: 12.5, color: colors.muted },
+  more: { alignItems: 'center', marginTop: 24, gap: 10 },
+  moreCount: { fontSize: 12.5, color: colors.muted },
+  moreBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 20, paddingVertical: 10, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.saffron, backgroundColor: colors.white },
+  moreText: { fontSize: 14, fontWeight: '700', color: colors.saffron },
 });

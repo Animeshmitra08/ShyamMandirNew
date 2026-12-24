@@ -1,12 +1,13 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Linking, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProfileView } from '../../components/ProfileView';
 import { RemoteState } from '../../components/RemoteState';
-import { ScreenHeader } from '../../components/ScreenHeader';
+import { HeaderIconButton, ScreenHeader } from '../../components/ScreenHeader';
 import { toast } from '../../components/Toast';
 import { Button, EmptyState, InfoRow, Section } from '../../components/ui';
-import { useMembers } from '../../data/remote';
+import { useProfile } from '../../context/AuthContext';
+import { canManageContent, useMembers } from '../../data/remote';
 import { colors } from '../../theme';
 import { inr, mediumDate, tenure } from '../../utils/format';
 
@@ -18,6 +19,7 @@ export default function MemberProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { data, loading, error, reload } = useMembers();
+  const canManage = canManageContent(useProfile()?.role);
   const m = data?.find((x) => x.id === id);
 
   if (!m) {
@@ -28,7 +30,7 @@ export default function MemberProfile() {
           loading={loading && !data}
           error={error}
           onRetry={reload}
-          empty={<EmptyState icon="account-question-outline" title="Member not found" message="This member may have been removed from the committee." />}
+          empty={<EmptyState icon="account-question-outline" title="Member not found" message="This member may have been removed." />}
         />
       </View>
     );
@@ -39,12 +41,17 @@ export default function MemberProfile() {
   return (
     <ProfileView
       title="Member Profile"
-      subtitle="Mandir Seva — Office Bearer"
+      subtitle="Shyam Mandir member"
       name={m.fullname}
       avatar={m.images || undefined}
       roleLabel={(m.roleName || 'Member').toUpperCase()}
       roleIcon="shield-account"
       showBack
+      headerRight={
+        canManage ? (
+          <HeaderIconButton icon="account-edit-outline" label="Edit member" onPress={() => router.push({ pathname: '/member-form', params: { id: m.id } })} />
+        ) : undefined
+      }
       bottomSpace={110 + insets.bottom}
       stats={[
         { value: joined ? tenure(joined) : '—', label: 'Tenure' },
