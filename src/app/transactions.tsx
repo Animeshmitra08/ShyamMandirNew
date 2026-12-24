@@ -5,6 +5,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { Icon } from '../components/Icon';
 import { RemoteState } from '../components/RemoteState';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { ListRowsSkeleton } from '../components/Skeleton';
 import { Button, Card, EmptyState } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { annualTotal, txTime, useMyTransactions } from '../data/remote';
@@ -82,6 +83,7 @@ export default function Transactions() {
             loading={loading && all.length === 0}
             error={error}
             onRetry={reload}
+            skeleton={<ListRowsSkeleton />}
             empty={<EmptyState icon="receipt-text-outline" title="No receipts yet" message="Donations and seva payments recorded by the temple will be listed here." />}
           />
         }

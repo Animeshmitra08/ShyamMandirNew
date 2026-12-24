@@ -294,6 +294,7 @@ const rolesResource = createResource(async () => {
 });
 
 export const useRoles = () => rolesResource.use();
+export const reloadRoles = () => rolesResource.load(true);
 
 /* ---------- transactions ---------- */
 
@@ -346,6 +347,9 @@ const CONTENT_MANAGER_ROLES = ['ADMIN', 'PRESIDENT'];
 
 export const canManageContent = (role?: string) =>
   !!role && CONTENT_MANAGER_ROLES.includes(role.trim().toUpperCase());
+
+/** Permissions are granted by these role names, so they can't be renamed from the app. */
+export const isProtectedRole = (roleName?: string) => canManageContent(roleName);
 
 /** Re-fetch after an admin adds something, so every screen shows it. */
 export const reloadEvents = () => eventsResource.load(true);

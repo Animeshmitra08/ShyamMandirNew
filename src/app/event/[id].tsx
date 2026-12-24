@@ -8,6 +8,7 @@ import { DonateSheet, type DonateIntent } from '../../components/DonateSheet';
 import { Icon } from '../../components/Icon';
 import { RemoteState } from '../../components/RemoteState';
 import { goBack, ScreenHeader } from '../../components/ScreenHeader';
+import { EventDetailSkeleton } from '../../components/Skeleton';
 import { toast } from '../../components/Toast';
 import { Button, Card, EmptyState, InfoRow, PressableScale } from '../../components/ui';
 import { useEvents } from '../../data/remote';
@@ -30,7 +31,7 @@ export default function EventDetail() {
     return (
       <View style={{ flex: 1 }}>
         <ScreenHeader title="Event" leading="back" />
-        <RemoteState loading={loading && events.length === 0} error={error} onRetry={reload} empty={<EmptyState icon="calendar-remove-outline" title="Event not found" message="It may have been rescheduled. Check the Events tab for the latest list." />} />
+        <RemoteState loading={loading && events.length === 0} error={error} onRetry={reload} skeleton={<EventDetailSkeleton />} empty={<EmptyState icon="calendar-remove-outline" title="Event not found" message="It may have been rescheduled. Check the Events tab for the latest list." />} />
       </View>
     );
   }

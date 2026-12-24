@@ -6,6 +6,7 @@ import { TAB_BAR_SPACE } from '../../components/FloatingTabBar';
 import { Icon } from '../../components/Icon';
 import { MemberCard } from '../../components/MemberCard';
 import { RemoteState } from '../../components/RemoteState';
+import { MemberGridSkeleton } from '../../components/Skeleton';
 import { HeaderIconButton, ScreenHeader } from '../../components/ScreenHeader';
 import { Chip, ChipRow, EmptyState } from '../../components/ui';
 import { useProfile } from '../../context/AuthContext';
@@ -133,6 +134,7 @@ export default function CommitteeScreen() {
             loading={loading && members.length === 0}
             error={error}
             onRetry={reload}
+            skeleton={<MemberGridSkeleton cardWidth={cardW} />}
             empty={
               members.length === 0 ? (
                 <EmptyState icon="account-search-outline" title="No members yet" message={canManage ? "Tap + to add the first member." : "Members added by the temple office will appear here."} />

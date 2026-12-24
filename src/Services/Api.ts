@@ -274,16 +274,34 @@ export const TransactionApi = {
 
 export const RoleMasterApi = {
     post: async (data: Role) => {
+        // DEBUG: role save logging — shows in the Metro terminal / dev tools console in dev builds only.
+        if (__DEV__) {
+            console.log(`[RoleMaster] POST ${Base_url ?? "(EXPO_PUBLIC_API_URL not set)"}/RoleMaster`);
+            console.log("[RoleMaster] payload:", JSON.stringify(data, null, 2));
+        }
         try {
             const res = await api.post("/RoleMaster", data);
+            if (__DEV__) console.log(`[RoleMaster] response ${res.status}:`, JSON.stringify(res.data, null, 2));
             return res.data;
         } catch (error : any) {
-            throw error?.response?.data;
+            if (__DEV__) {
+                console.log(
+                    "[RoleMaster] FAILED",
+                    "\n  status:", error?.response?.status ?? "(no response)",
+                    "\n  server said:", JSON.stringify(error?.response?.data, null, 2),
+                    "\n  error:", error?.code, error?.message,
+                );
+            }
+            // With no server response (timeout, offline) response.data is undefined — rethrow the
+            // original error so the form shows a real message instead of a generic one.
+            throw error?.response?.data ?? error;
         }
     },
     get: async (): Promise<Role[]> => {
         try {
             const res = await api.get("/RoleMaster");
+            // DEBUG: confirms whether a saved role actually comes back from the server.
+            if (__DEV__) console.log(`[RoleMaster] GET ${res.status}: ${(res.data as any[])?.length ?? 0} rows`, JSON.stringify(res.data, null, 2));
             return (res.data as any[]).map(normalizeRole);
         } catch (error : any) {
             throw error?.response?.data;

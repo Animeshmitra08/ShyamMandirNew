@@ -6,6 +6,7 @@ import { EventRow } from '../../components/EventCard';
 import { TAB_BAR_SPACE } from '../../components/FloatingTabBar';
 import { HeaderIconButton, ScreenHeader } from '../../components/ScreenHeader';
 import { RemoteState } from '../../components/RemoteState';
+import { EventListSkeleton } from '../../components/Skeleton';
 import { EmptyState, HeaderBadge, PillTabs } from '../../components/ui';
 import { canManageContent, useEvents } from '../../data/remote';
 import { useProfile } from '../../context/AuthContext';
@@ -53,6 +54,7 @@ export default function EventsScreen() {
             loading={loading && events.length === 0}
             error={error}
             onRetry={reload}
+            skeleton={<EventListSkeleton />}
             empty={
               <EmptyState
                 icon="calendar-blank-outline"

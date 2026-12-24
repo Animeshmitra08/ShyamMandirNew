@@ -25,8 +25,12 @@ type PressableScaleProps = {
 export function PressableScale({ children, onPress, onLongPress, style, scaleTo = 0.96, disabled, haptic, accessibilityLabel, hitSlop }: PressableScaleProps) {
   const scale = useRef(new Animated.Value(1)).current;
   const to = (v: number) => Animated.spring(scale, { toValue: v, useNativeDriver: true, speed: 40, bounciness: 6 }).start();
+  // Flex sizing must sit on the outer Pressable — it's the element inside the parent row/column.
+  // On the inner view it did nothing, so e.g. two `flex: 1` buttons shrank to their label widths.
+  const { flex, flexGrow, flexShrink, flexBasis, alignSelf, ...inner } = StyleSheet.flatten(style) ?? {};
   return (
     <Pressable
+      style={{ flex, flexGrow, flexShrink, flexBasis, alignSelf }}
       disabled={disabled}
       hitSlop={hitSlop}
       accessibilityRole="button"
@@ -39,7 +43,7 @@ export function PressableScale({ children, onPress, onLongPress, style, scaleTo 
         onPress?.();
       }}
     >
-      <Animated.View style={[style, { transform: [{ scale }] }, disabled && { opacity: 0.5 }]}>{children}</Animated.View>
+      <Animated.View style={[inner, { transform: [{ scale }] }, disabled && { opacity: 0.5 }]}>{children}</Animated.View>
     </Pressable>
   );
 }

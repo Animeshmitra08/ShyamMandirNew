@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProfileView } from '../../components/ProfileView';
 import { RemoteState } from '../../components/RemoteState';
 import { HeaderIconButton, ScreenHeader } from '../../components/ScreenHeader';
+import { MemberProfileSkeleton } from '../../components/Skeleton';
 import { toast } from '../../components/Toast';
 import { Button, EmptyState, InfoRow, Section } from '../../components/ui';
 import { useProfile } from '../../context/AuthContext';
@@ -30,6 +31,7 @@ export default function MemberProfile() {
           loading={loading && !data}
           error={error}
           onRetry={reload}
+          skeleton={<MemberProfileSkeleton />}
           empty={<EmptyState icon="account-question-outline" title="Member not found" message="This member may have been removed." />}
         />
       </View>
@@ -62,7 +64,7 @@ export default function MemberProfile() {
         m.mobileNo ? (
           <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
             <Button label="Call" icon="phone-outline" variant="outline" style={{ flex: 1 }} onPress={() => open(`tel:${m.mobileNo}`)} />
-            <Button label="Message" icon="message-text-outline" style={{ flex: 1.4 }} onPress={() => open(`sms:${m.mobileNo}`)} />
+            <Button label="Message" icon="message-text-outline" style={{ flex: 1 }} onPress={() => open(`sms:${m.mobileNo}`)} />
           </View>
         ) : undefined
       }

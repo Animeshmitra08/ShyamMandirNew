@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DateTimeField, Field, FormBar, FormError, ImageField, NotAllowed, TextField } from '../components/FormFields';
+import { ChipsSkeleton, FormSkeleton } from '../components/Skeleton';
 import { toast } from '../components/Toast';
 import { Chip } from '../components/ui';
 import { useAuth, useProfile } from '../context/AuthContext';
@@ -27,18 +28,22 @@ export default function MemberFormScreen() {
   // The on-device cache has no password field, so editing waits for the fresh API copy.
   const existing = stale ? undefined : members?.find((m) => m.id === id);
   if (!existing) {
+    if ((loading || stale) && !error) {
+      return (
+        <View style={{ flex: 1, backgroundColor: colors.bg }}>
+          <FormBar title="Edit member" saving={false} disabled onSave={() => {}} />
+          <ScrollView scrollEnabled={false}>
+            <FormSkeleton groups={[4, 3]} />
+          </ScrollView>
+        </View>
+      );
+    }
     return (
       <View style={styles.center}>
-        {(loading || stale) && !error ? (
-          <ActivityIndicator color={colors.saffron} />
-        ) : (
-          <>
-            <Text style={styles.centerText}>{error ?? 'This member could not be found.'}</Text>
-            <Pressable onPress={error ? reload : () => router.back()} hitSlop={10}>
-              <Text style={styles.link}>{error ? 'Retry' : 'Go back'}</Text>
-            </Pressable>
-          </>
-        )}
+        <Text style={styles.centerText}>{error ?? 'This member could not be found.'}</Text>
+        <Pressable onPress={error ? reload : () => router.back()} hitSlop={10}>
+          <Text style={styles.link}>{error ? 'Retry' : 'Go back'}</Text>
+        </Pressable>
       </View>
     );
   }
@@ -154,7 +159,7 @@ function MemberForm({ members, existing }: { members: Member[]; existing?: Membe
         />
         <Field label="Role">
           {rolesLoading && !roles ? (
-            <ActivityIndicator color={colors.saffron} style={{ alignSelf: 'flex-start' }} />
+            <ChipsSkeleton />
           ) : rolesError ? (
             <Pressable onPress={reloadRoles} hitSlop={8}>
               <Text style={styles.link}>Couldn’t load roles — tap to retry</Text>

@@ -11,15 +11,17 @@ import { Icon, type IconName } from './Icon';
 import { EmptyState } from './ui';
 
 /** Modal top bar: Cancel · title · Save. */
-export function FormBar({ title, saving, onSave }: { title: string; saving: boolean; onSave: () => void }) {
+/** `disabled` greys out Save without the "Saving…" label, e.g. while the form's data is still loading. */
+export function FormBar({ title, saving, onSave, disabled }: { title: string; saving: boolean; onSave: () => void; disabled?: boolean }) {
   const insets = useSafeAreaInsets();
+  const off = saving || disabled;
   return (
     <View style={[styles.bar, { paddingTop: insets.top + 8 }]}>
       <Pressable onPress={() => router.back()} hitSlop={10}>
         <Text style={styles.cancel}>Cancel</Text>
       </Pressable>
       <Text style={styles.title}>{title}</Text>
-      <Pressable onPress={onSave} disabled={saving} style={[styles.save, saving && { opacity: 0.6 }]} accessibilityLabel="Save">
+      <Pressable onPress={onSave} disabled={off} style={[styles.save, off && { opacity: 0.6 }]} accessibilityLabel="Save" accessibilityState={{ disabled: off }}>
         <Text style={styles.saveText}>{saving ? 'Saving…' : 'Save'}</Text>
       </Pressable>
     </View>

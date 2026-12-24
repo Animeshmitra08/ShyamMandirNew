@@ -7,6 +7,7 @@ import { TAB_BAR_SPACE } from '../../components/FloatingTabBar';
 import { HeaderIconButton, ScreenHeader } from '../../components/ScreenHeader';
 import { SevaCard } from '../../components/SevaCard';
 import { RemoteState } from '../../components/RemoteState';
+import { SevaGridSkeleton } from '../../components/Skeleton';
 import { EmptyState, HeaderBadge, PillTabs } from '../../components/ui';
 import { canManageContent, useSevas } from '../../data/remote';
 import { useProfile } from '../../context/AuthContext';
@@ -59,6 +60,7 @@ export default function SevaScreen() {
             loading={loading && sevas.length === 0}
             error={error}
             onRetry={reload}
+            skeleton={<SevaGridSkeleton cardWidth={cardW} />}
             empty={<EmptyState icon="hand-heart-outline" title="No sevas listed" message="Sevas added by the temple office will appear here." />}
           />
         }

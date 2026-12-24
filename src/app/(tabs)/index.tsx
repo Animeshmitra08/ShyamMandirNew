@@ -10,10 +10,11 @@ import { TAB_BAR_SPACE } from '../../components/FloatingTabBar';
 import { Icon, type IconName } from '../../components/Icon';
 import { HighlightCard } from '../../components/PostCard';
 import { ScheduleList } from '../../components/ScheduleList';
+import { EventCardsSkeleton } from '../../components/Skeleton';
 import { Avatar, PressableScale, SectionTitle } from '../../components/ui';
 import { LOCAL_IMAGES } from '../../data/images';
 import { useProfile } from '../../context/AuthContext';
-import { useEvents } from '../../data/remote';
+import { canManageContent, useEvents } from '../../data/remote';
 import { QUOTES } from '../../data/seed';
 import { useNow } from '../../hooks/useNow';
 import { useStore } from '../../store';
@@ -40,6 +41,8 @@ const MORE: Tile[] = [
   { key: 'jap', title: 'Naam Jap', sub: 'Chant & count', icon: 'meditation', tint: 'gold', href: '/naam-jap' },
   { key: 'profile', title: 'My Profile', sub: 'Account & history', icon: 'account-circle', tint: 'orange', href: '/profile' },
 ];
+/** Only shown to the Admin and President, who can add and edit roles. */
+const ROLES_TILE: Tile = { key: 'roles', title: 'Roles', sub: 'Add & edit roles', icon: 'shield-account', tint: 'violet', href: '/roles' };
 
 export default function Home() {
   const insets = useSafeAreaInsets();
@@ -49,7 +52,7 @@ export default function Home() {
   const tileW = Math.floor((width - GRID_PAD * 2) / 3);
   const now = useNow(30_000);
   const profile = useProfile();
-  const { data: allEvents } = useEvents();
+  const { data: allEvents, loading: eventsLoading } = useEvents();
   const name = profile?.name ?? 'Devotee';
   const posts = useStore((s) => s.posts);
   const [expanded, setExpanded] = useState(false);
@@ -76,7 +79,8 @@ export default function Home() {
     setExpanded((e) => !e);
   };
 
-  const tiles = expanded ? [...PRIMARY, ...MORE] : PRIMARY;
+  const more = canManageContent(profile?.role) ? [...MORE, ROLES_TILE] : MORE;
+  const tiles = expanded ? [...PRIMARY, ...more] : PRIMARY;
 
   return (
     <View style={{ flex: 1 }}>
@@ -143,7 +147,7 @@ export default function Home() {
           ))}
         </View>
         <Pressable onPress={toggleMore} style={styles.more} accessibilityRole="button">
-          <Text style={styles.moreText}>{expanded ? 'See less' : `See more (${MORE.length})`}</Text>
+          <Text style={styles.moreText}>{expanded ? 'See less' : `See more (${more.length})`}</Text>
           <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.brownInk} />
         </Pressable>
 
@@ -157,7 +161,9 @@ export default function Home() {
         <SectionTitle icon="calendar-month" title="Upcoming Events" action="View all" onAction={() => router.push('/events')} style={styles.section} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingHorizontal: 16, paddingBottom: 6 }}>
           {events.map((e) => <EventCard key={e.id} e={e} />)}
-          {events.length === 0 ? <Text style={styles.noEvents}>No upcoming events right now.</Text> : null}
+          {events.length === 0 ? (
+            eventsLoading && !allEvents ? <EventCardsSkeleton /> : <Text style={styles.noEvents}>No upcoming events right now.</Text>
+          ) : null}
         </ScrollView>
 
         {/* Seasonal campaign */}
