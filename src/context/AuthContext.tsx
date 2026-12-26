@@ -3,7 +3,9 @@ import * as SecureStore from 'expo-secure-store';
 import { AuthLogin, MemberMaster } from '../Services/Api';
 import { registerLogoutCallback, setAuthToken } from '../Services/AuthToken';
 import { validateToken } from '../Services/JwtServices';
+import { clearNotifications } from '../data/notifications';
 import { clearRemoteData, toProfile } from '../data/remote';
+import { resetNotificationService } from '../Services/NotificationServices';
 import type { Profile } from '../types';
 import type { Member, LoginRequest } from '../types/Login';
 
@@ -89,6 +91,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setAuthToken(null);
     clearRemoteData();
+    // Stop this phone receiving the member's pushes and empty their inbox.
+    clearNotifications();
+    resetNotificationService().catch(() => {});
     await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
     await SecureStore.deleteItemAsync(USER_KEY).catch(() => {});
   }, []);

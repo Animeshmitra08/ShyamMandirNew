@@ -4,13 +4,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useMemo, useRef, useState } from 'react';
 import { Animated, LayoutAnimation, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AnnouncementCard } from '../../components/AnnouncementCard';
 import { DonateSheet, type DonateIntent } from '../../components/DonateSheet';
 import { EventCard } from '../../components/EventCard';
 import { TAB_BAR_SPACE } from '../../components/FloatingTabBar';
 import { Icon, type IconName } from '../../components/Icon';
 import { HighlightCard } from '../../components/PostCard';
 import { ScheduleList } from '../../components/ScheduleList';
-import { EventCardsSkeleton, PostListSkeleton } from '../../components/Skeleton';
+import { EventCardsSkeleton, ListRowsSkeleton, PostListSkeleton } from '../../components/Skeleton';
+import { useAnnouncements } from '../../data/announcements';
+import { useUnreadCount } from '../../data/notifications';
 import { usePosts } from '../../data/posts';
 import { Avatar, PressableScale, SectionTitle } from '../../components/ui';
 import { LOCAL_IMAGES } from '../../data/images';
@@ -29,12 +32,14 @@ type Tile = { key: string; title: string; sub: string; icon: IconName; tint: Tin
 const PRIMARY: Tile[] = [
   { key: 'seva', title: 'Seva', sub: 'Offer service', icon: 'hand-heart', tint: 'rose', href: '/seva' },
   { key: 'events', title: 'Events', sub: 'What’s coming', icon: 'calendar-star', tint: 'violet', href: '/events' },
+  { key: 'announcements', title: 'Announcements', sub: 'Temple news', icon: 'bullhorn', tint: 'orange', href: '/announcements' },
   { key: 'committee', title: 'Committee', sub: 'All members', icon: 'account-tie', tint: 'red', href: '/committee' },
   { key: 'community', title: 'Community', sub: 'Posts & moments', icon: 'message-text', tint: 'teal', href: '/community' },
   { key: 'gallery', title: 'Gallery', sub: 'Temple photos', icon: 'image-multiple', tint: 'purple', href: '/gallery' },
-  { key: 'myposts', title: 'My Posts', sub: 'Your shared moments', icon: 'text-box-multiple-outline', tint: 'brown', href: '/my-posts' },
 ];
 const MORE: Tile[] = [
+  // Moved here from the main grid to make room for Announcements, keeping it at 6 tiles.
+  { key: 'myposts', title: 'My Posts', sub: 'Your shared moments', icon: 'text-box-multiple-outline', tint: 'brown', href: '/my-posts' },
   { key: 'aarti', title: 'Aarti Timings', sub: 'Today’s schedule', icon: 'bell-ring', tint: 'orange', href: '/aarti' },
   { key: 'donate', title: 'Donate', sub: 'Support the temple', icon: 'gift', tint: 'green', href: '/donate' },
   { key: 'tx', title: 'Transactions', sub: 'Donation history', icon: 'receipt-text-outline', tint: 'blue', href: '/transactions' },
@@ -55,6 +60,9 @@ export default function Home() {
   const { data: allEvents, loading: eventsLoading } = useEvents();
   const name = profile?.name ?? 'Devotee';
   const { posts, loading: postsLoading } = usePosts(profile?.id);
+  const unread = useUnreadCount();
+  const { announcements, loading: annLoading } = useAnnouncements();
+  const canManage = canManageContent(profile?.role);
   const [expanded, setExpanded] = useState(false);
   const [quoteIdx, setQuoteIdx] = useState(() => dayOfYear(new Date()) % QUOTES.length);
   const [donate, setDonate] = useState<DonateIntent | null>(null);
@@ -79,7 +87,7 @@ export default function Home() {
     setExpanded((e) => !e);
   };
 
-  const more = canManageContent(profile?.role) ? [...MORE, ROLES_TILE] : MORE;
+  const more = canManage ? [...MORE, ROLES_TILE] : MORE;
   const tiles = expanded ? [...PRIMARY, ...more] : PRIMARY;
 
   return (
@@ -89,6 +97,18 @@ export default function Home() {
         <View style={{ height: 290 + insets.top }}>
           <Image source={LOCAL_IMAGES.hero} style={StyleSheet.absoluteFill} contentFit="cover" />
           <LinearGradient colors={gradients.heroFade} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+          <PressableScale
+            onPress={() => router.push('/notifications')}
+            style={[styles.heroBell, { top: insets.top + 10 }]}
+            accessibilityLabel={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+          >
+            <Icon name="bell-outline" size={21} color={colors.white} />
+            {unread ? (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{unread > 99 ? '99+' : unread}</Text>
+              </View>
+            ) : null}
+          </PressableScale>
           <PressableScale onPress={() => router.push('/profile')} style={[styles.heroAvatar, { top: insets.top + 10 }]} accessibilityLabel="My profile">
             <Avatar name={name} uri={profile?.avatar} size={38} ring />
           </PressableScale>
@@ -151,6 +171,27 @@ export default function Home() {
           <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.brownInk} />
         </Pressable>
 
+        {/* Announcements — hidden when there are none, except for the Admin / President, who can post one */}
+        {announcements.length > 0 || annLoading || canManage ? (
+          <>
+            <SectionTitle
+              icon="bullhorn-outline"
+              title="Latest Announcements"
+              action={announcements.length ? 'View all' : canManage ? 'Post' : undefined}
+              onAction={() => router.push(announcements.length ? '/announcements' : '/announcement-form')}
+              style={styles.section}
+            />
+            <View style={[styles.px, { gap: 10 }]}>
+              {announcements.slice(0, 3).map((a) => (
+                <AnnouncementCard key={a.id} a={a} compact onPress={() => router.push('/announcements')} actionHint="Open all announcements" />
+              ))}
+              {announcements.length === 0 ? (
+                annLoading ? <ListRowsSkeleton count={1} /> : <Text style={styles.noEvents}>No announcements yet. Tap Post to share temple news.</Text>
+              ) : null}
+            </View>
+          </>
+        ) : null}
+
         {/* Schedule */}
         <SectionTitle icon="clock-outline" title="Today’s Schedule" action="Timings" onAction={() => router.push('/aarti')} style={styles.section} />
         <View style={styles.px}>
@@ -203,6 +244,10 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   section: { marginHorizontal: 16, marginTop: 28, marginBottom: 12 },
   heroAvatar: { position: 'absolute', right: 16 },
+  // Sits left of the 38px avatar (+2px ring each side) with a 10px gap.
+  heroBell: { position: 'absolute', right: 16 + 42 + 10, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(0,0,0,0.28)', alignItems: 'center', justifyContent: 'center' },
+  badge: { position: 'absolute', top: -2, right: -4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.red, borderWidth: 1.5, borderColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { color: colors.white, fontSize: 10, fontWeight: '800' },
   heroText: { position: 'absolute', left: 16, right: 16, bottom: 50 },
   eyebrow: { color: colors.gold, fontSize: 12, fontWeight: '700', letterSpacing: 1.5, textTransform: 'uppercase' },
   hello: { color: colors.white, fontSize: 24, fontWeight: '700', lineHeight: 30, marginTop: 6 },

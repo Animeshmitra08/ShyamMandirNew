@@ -17,8 +17,9 @@ import notifee, {
 } from 'react-native-notify-kit';
 import * as SecureStore from 'expo-secure-store';
 import * as Device from 'expo-device';
-import * as Application from 'expo-application';
 import * as FileSystem from 'expo-file-system/legacy';
+import type { Href } from 'expo-router';
+import { addNotification, markRead, notificationRoute } from '../data/notifications';
 import { getFirebaseToken, getImageUrl, MemberMaster, postNotification, postTokenToDatabase } from './Api';
 import { getAuthToken } from './AuthToken';
 import { Member } from '../types/Login';
@@ -57,21 +58,21 @@ const getNotificationTokens = async (): Promise<FirebaseTokenTypes[]> => {
 };
 
 // ─── Notification tap → screen navigation ────────────────────────────────────
-// The tab navigator lives in React context (BottomNavContext), so BottomNav
-// registers its navigateTo here on mount. Taps that arrive before that (cold
-// start from a quit-state notification) are queued and flushed on registration.
+// The root layout registers expo-router's push here once the navigator is
+// mounted. Taps that arrive before that (cold start from a quit-state
+// notification) are queued and flushed on registration.
 
-type NotificationNavigator = (key: string, params?: any) => void;
+type NotificationNavigator = (href: Href) => void;
 
 let notificationNavigator: NotificationNavigator | null = null;
-let pendingNotificationNav: { key: string; params?: any } | null = null;
+let pendingNotificationNav: Href | null = null;
 
 export const setNotificationNavigator = (nav: NotificationNavigator) => {
   notificationNavigator = nav;
   if (pendingNotificationNav) {
-    const { key, params } = pendingNotificationNav;
+    const href = pendingNotificationNav;
     pendingNotificationNav = null;
-    nav(key, params);
+    nav(href);
   }
 };
 
@@ -111,29 +112,61 @@ const toLocalNotificationImage = async (
 };
 
 // Route a notification's data payload to the screen it belongs to
+// (same mapping the inbox uses — see data/notifications.ts)
 const handleNotificationNavigation = (data?: Record<string, any>) => {
-  const type = data?.type;
-  if (!type) return;
-
-  let target: { key: string; params?: any } | null = null;
-  if (type === 'new_event' || type === 'event_day') {
-    target = { key: 'events', params: { eventId: data?.eventId } };
-  } else if (type === 'new_member') {
-    // Approvers land on the member directory, where pending signups
-    // show their Approve button
-    target = { key: 'members' };
-  } else if (['new_post', 'like', 'comment', 'reply', 'comment_like'].includes(type)) {
-    target = {
-      key: 'community',
-      params: { tab: 'feed', postId: data?.postId, action: type },
-    };
-  }
+  const target = notificationRoute(data);
   if (!target) return;
 
   if (notificationNavigator) {
-    notificationNavigator(target.key, target.params);
+    notificationNavigator(target);
   } else {
     pendingNotificationNav = target;
+  }
+};
+
+// ─── Inbox capture ───────────────────────────────────────────────────────────
+// Every way a notification reaches this phone also records it in the inbox.
+// Ids are the FCM messageId (or notifee id), so a push saved by the background
+// handler and later tapped is listed once and just marked read.
+
+type RemoteLike = {
+  messageId?: string;
+  sentTime?: number;
+  notification?: { title?: string; body?: string };
+  data?: Record<string, unknown>;
+};
+
+export const saveRemoteMessage = (m: RemoteLike, read = false) =>
+  addNotification({
+    id: m.messageId,
+    title: m.notification?.title ?? String(m.data?.title ?? ''),
+    body: m.notification?.body ?? String(m.data?.body ?? ''),
+    data: m.data,
+    receivedAt: m.sentTime || Date.now(),
+    read,
+  });
+
+type NotifeeLike = { id?: string; title?: string; body?: string; data?: Record<string, unknown> };
+
+/** A notifee notification was shown (local event reminders) or tapped. */
+const saveNotifeeNotification = (n: NotifeeLike | undefined, read: boolean) => {
+  if (!n) return;
+  // Foreground pushes are saved on arrival and carry their inbox id; just mark it.
+  const inboxId = typeof n.data?.inboxId === 'string' ? n.data.inboxId : undefined;
+  if (inboxId) {
+    if (read) markRead(inboxId);
+    return;
+  }
+  addNotification({ id: n.id, title: n.title, body: n.body, data: n.data, read });
+};
+
+/** notifee events: DELIVERED → list it, PRESS → list it as read and open its screen. */
+export const handleNotifeeEvent = ({ type, detail }: { type: EventType; detail: { notification?: NotifeeLike } }) => {
+  if (type === EventType.DELIVERED) {
+    saveNotifeeNotification(detail.notification, false);
+  } else if (type === EventType.PRESS || type === EventType.ACTION_PRESS) {
+    saveNotifeeNotification(detail.notification, true);
+    handleNotificationNavigation(detail.notification?.data);
   }
 };
 
@@ -157,6 +190,16 @@ export const initializeNotifications = async (deviceId: string) => {
     return;
   }
 
+  try {
+    await startNotifications(deviceId);
+  } catch (error: any) {
+    // e.g. Firebase not configured in this build — the app must keep working without push
+    initialized = false;
+    console.log('Notification init failed:', error?.message ?? error);
+  }
+};
+
+const startNotifications = async (deviceId: string) => {
   // Request permissions ONLY after login
   const messaging = getMessaging();
 
@@ -191,6 +234,10 @@ export const initializeNotifications = async (deviceId: string) => {
 
   // Foreground notifications (only once)
   onMessage(messaging, async remoteMessage => {
+    // Record it in the inbox first, so it's listed even if displaying fails
+    saveRemoteMessage(remoteMessage);
+    const inboxId = remoteMessage.messageId;
+
     const title =
       remoteMessage.notification?.title ??
       String(remoteMessage.data?.title ?? '');
@@ -211,8 +258,9 @@ export const initializeNotifications = async (deviceId: string) => {
     await notifee.displayNotification({
       title,
       body,
-      // Carry the FCM data payload so a tap can route to the right screen
-      data: remoteMessage.data,
+      // Carry the FCM data payload so a tap can route to the right screen,
+      // plus the inbox id so the tap marks the inbox entry as read
+      data: { ...remoteMessage.data, ...(inboxId ? { inboxId } : {}) },
       android: {
         channelId: CHANNEL_ID,
         pressAction: { id: 'default', launchActivity: 'default' },
@@ -238,36 +286,32 @@ export const initializeNotifications = async (deviceId: string) => {
 
   console.log('Notifications initialized AFTER login');
 
-  // Tap on a notifee notification while the app is in the foreground
-  notifee.onForegroundEvent(({ type, detail }) => {
-    if (type === EventType.PRESS || type === EventType.ACTION_PRESS) {
-      handleNotificationNavigation(detail.notification?.data);
-    }
-  });
-
-  // Tap on a notifee notification while the app is in the background
-  notifee.onBackgroundEvent(async ({ type, detail }) => {
-    if (type === EventType.PRESS || type === EventType.ACTION_PRESS) {
-      handleNotificationNavigation(detail.notification?.data);
-    }
-  });
+  // notifee shown/tapped while the app is in the foreground (local event
+  // reminders are listed when delivered). The background equivalent is
+  // registered at startup in notificationBackground.ts.
+  notifee.onForegroundEvent(handleNotifeeEvent);
 
   // Tap on an FCM notification that arrived while the app was backgrounded
   onNotificationOpenedApp(messaging, (remoteMessage) => {
+    saveRemoteMessage(remoteMessage, true);
     handleNotificationNavigation(remoteMessage.data);
   });
 
   // App launched from a quit state by tapping an FCM notification
   getInitialNotification(messaging)
     .then((remoteMessage) => {
-      if (remoteMessage) handleNotificationNavigation(remoteMessage.data);
-    });
+      if (!remoteMessage) return;
+      saveRemoteMessage(remoteMessage, true);
+      handleNotificationNavigation(remoteMessage.data);
+    })
+    .catch(() => {});
 
   // App launched from a quit state by tapping a notifee notification
   // (foreground-displayed pushes and local day-of-event reminders)
   notifee.getInitialNotification().then((initial) => {
-    if (initial) handleNotificationNavigation(initial.notification?.data);
-  });
+    if (!initial) return;
+    handleNotifeeEvent({ type: EventType.PRESS, detail: { notification: initial.notification } });
+  }).catch(() => {});
 };
 
 export const sendTokenAfterLogin = async (deviceId: string) => {
@@ -632,6 +676,37 @@ export const sendEventCreatedNotification = async (event: TempleEvent) => {
   }
 };
 
+// ─── Announcement notification ───────────────────────────────────────────────
+// Broadcast a new announcement to every registered device except the poster's.
+
+export const sendAnnouncementNotification = async (a: { title: string; message: string; important: boolean }) => {
+  if (!currentUser) return;
+  try {
+    const allTokens = await getNotificationTokens();
+    const tokens = [
+      ...new Set(
+        allTokens
+          .filter((t) => !!t.firebaseToken && t.status !== 1 && t.userId !== currentUser!.id)
+          .map((t) => t.firebaseToken),
+      ),
+    ];
+    if (tokens.length === 0) {
+      console.log('Announcement notification skipped: no registered devices');
+      return;
+    }
+    await postNotification({
+      token: tokens,
+      title: `${a.important ? '📢 Important: ' : '📢 '}${a.title}`,
+      body: truncate(a.message, 140),
+      channelId: CHANNEL_ID,
+      data: { type: 'announcement' },
+    });
+  } catch (error: any) {
+    // Best-effort — the announcement is already saved
+    console.log('Announcement notification failed:', error?.message ?? error);
+  }
+};
+
 // Schedule a local day-of-event reminder on THIS device for every upcoming
 // event. Fires at the event's start time (8:00 AM when none is set). Stable
 // per-event ids make rescheduling idempotent: calling this again after every
@@ -717,8 +792,13 @@ export const scheduleEventDayReminders = async (events: TempleEvent[]) => {
 export const resetNotificationService = async () => {
   initialized = false;
   currentUser = null;
+  pendingNotificationNav = null;
 
-  // Optional: delete FCM token locally
-  await deleteToken(getMessaging());
-  await SecureStore.deleteItemAsync(TOKEN_KEY);
+  // Delete the FCM token so this phone stops receiving the signed-out member's pushes
+  try {
+    await deleteToken(getMessaging());
+  } catch {
+    // Firebase unavailable in this build — nothing to delete
+  }
+  await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
 };

@@ -35,6 +35,8 @@ type PostJson = {
   images: string[];
   /** Member ids, so "liked by me" is right for each user and likes can't be double-counted. */
   likedBy: string[];
+  /** Total likes, saved alongside `likedBy` so the count can be read without parsing the list. */
+  likes: number;
   comments: StoredComment[];
 };
 
@@ -83,13 +85,16 @@ function readPost(g: GalleryItem): PostJson {
   const j = parseJson(g.galleryJson);
   const images = strings(j.images);
   const photo = photoSrc(g.photo);
+  const likedBy = strings(j.likedBy);
   return {
     kind: 'post',
     authorId: String(j.authorId ?? ''),
     authorName: String(j.authorName ?? '') || g.createdBy || 'Shyam Mandir',
     authorRole: j.authorRole === 'ADMIN' ? 'ADMIN' : 'USER',
     images: images.length ? images : photo ? [photo] : [],
-    likedBy: strings(j.likedBy),
+    likedBy,
+    // `likedBy` is the source of truth; a saved count alone (e.g. a row written elsewhere) is used only when there's no list.
+    likes: likedBy.length || Math.max(0, Number(j.likes) || 0),
     comments: storedComments(j.comments),
   };
 }
@@ -108,6 +113,8 @@ function toComment(c: StoredComment, me: string): Comment {
 
 function toPost(g: GalleryItem, me: string): Post | null {
   if (!g.id) return null;
+  // Announcements share the GalleryMaster table (see data/announcements.ts) but aren't feed posts.
+  if (parseJson(g.galleryJson).kind === 'announcement') return null;
   const j = readPost(g);
   return {
     id: g.id,
@@ -117,7 +124,7 @@ function toPost(g: GalleryItem, me: string): Post | null {
     createdAt: new Date(g.createdOn).getTime() || 0,
     caption: g.description || g.headerName || '',
     images: j.images,
-    likes: j.likedBy.length,
+    likes: j.likes,
     likedByMe: !!me && j.likedBy.includes(me),
     comments: j.comments.map((c) => toComment(c, me)),
   };
@@ -186,6 +193,7 @@ export async function createPost(author: Author, caption: string, localImages: s
     authorRole: author.role.trim().toUpperCase() === 'ADMIN' ? 'ADMIN' : 'USER',
     images,
     likedBy: [],
+    likes: 0,
     comments: [],
   };
   const stamp = now();
@@ -210,7 +218,15 @@ export const deletePost = (by: Author, postId: string) =>
   );
 
 export const toggleLike = (by: Author, postId: string) =>
-  updateRow(postId, by, (g) => withPost(g, (p) => ({ ...p, likedBy: toggle(p.likedBy, by.id) })));
+  updateRow(postId, by, (g) =>
+    withPost(g, (p) => {
+      const liked = p.likedBy.includes(by.id);
+      const likedBy = toggle(p.likedBy, by.id);
+      // Keep the saved count in step with the list; if only a count existed before, adjust it by one.
+      const likes = p.likedBy.length ? likedBy.length : Math.max(likedBy.length, p.likes + (liked ? -1 : 1));
+      return { ...p, likedBy, likes };
+    }),
+  );
 
 /** Double-tap: like only, never unlike. */
 export function likePost(by: Author, postId: string) {
