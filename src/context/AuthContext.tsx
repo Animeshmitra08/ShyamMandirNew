@@ -22,6 +22,11 @@ type AuthState = {
   logout: () => Promise<void>;
   /** Save changed profile fields to MemberMaster, then update the session; throws on failure */
   updateUser: (patch: Partial<Member>) => Promise<void>;
+  /**
+   * Re-read the signed-in member from the API and update the session (e.g. to see whether a
+   * pending request has been approved). Returns the fresh record; throws if it can't be loaded.
+   */
+  refreshUser: () => Promise<Member>;
 };
 
 const AuthContext = createContext<AuthState>({
@@ -30,6 +35,9 @@ const AuthContext = createContext<AuthState>({
   login: async () => {},
   logout: async () => {},
   updateUser: async () => {},
+  refreshUser: async () => {
+    throw new Error('Not signed in');
+  },
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -119,9 +127,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user],
   );
 
+  const refreshUser = useCallback(async () => {
+    if (!user) throw new Error('Not signed in');
+    // There's no single-member endpoint, so find this member in the full list.
+    const fresh = (await MemberMaster.getAll()).find((m) => m.id === user.id);
+    if (!fresh) throw new Error('Your membership record could not be found.');
+    // Keep the session token; the list response doesn't carry one.
+    const merged: Member = { ...user, ...fresh, token: user.token };
+    await SecureStore.setItemAsync(USER_KEY, JSON.stringify(merged));
+    setUser(merged);
+    return merged;
+  }, [user]);
+
   const value = useMemo<AuthState>(
-    () => ({ isLoading, user, login, logout, updateUser }),
-    [isLoading, user, login, logout, updateUser],
+    () => ({ isLoading, user, login, logout, updateUser, refreshUser }),
+    [isLoading, user, login, logout, updateUser, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

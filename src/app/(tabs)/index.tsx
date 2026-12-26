@@ -29,7 +29,7 @@ import { usePosts } from '../../data/posts';
 import { Avatar, PressableScale, SectionTitle } from '../../components/ui';
 import { LOCAL_IMAGES } from '../../data/images';
 import { useProfile } from '../../context/AuthContext';
-import { canManageContent, useEvents } from '../../data/remote';
+import { canManageContent, useEvents, useMemberRequests } from '../../data/remote';
 import { QUOTES } from '../../data/seed';
 import { useNow } from '../../hooks/useNow';
 import { colors, gradients, radius, shadow, tints, type TintName } from '../../theme';
@@ -41,7 +41,7 @@ const GRID_PAD = 12;
 /** Hero photo height below the status bar. */
 const HERO_H = 290;
 
-type Tile = { key: string; title: string; sub: string; icon: IconName; tint: TintName; href: Href };
+type Tile = { key: string; title: string; sub: string; icon: IconName; tint: TintName; href: Href; badge?: number };
 
 const PRIMARY: Tile[] = [
   { key: 'seva', title: 'Seva', sub: 'Offer service', icon: 'hand-heart', tint: 'rose', href: '/seva' },
@@ -77,6 +77,7 @@ export default function Home() {
   const unread = useUnreadCount();
   const { announcements, loading: annLoading } = useAnnouncements();
   const canManage = canManageContent(profile?.role);
+  const pendingCount = useMemberRequests().data?.length ?? 0;
   const [expanded, setExpanded] = useState(false);
   const [quoteIdx, setQuoteIdx] = useState(() => dayOfYear(new Date()) % QUOTES.length);
   const [donate, setDonate] = useState<DonateIntent | null>(null);
@@ -121,7 +122,16 @@ export default function Home() {
     setExpanded((e) => !e);
   };
 
-  const more = canManage ? [...MORE, ROLES_TILE] : MORE;
+  const requestsTile: Tile = {
+    key: 'requests',
+    title: 'Member Requests',
+    sub: pendingCount ? `${pendingCount} waiting` : 'Approve sign-ups',
+    icon: 'account-clock',
+    tint: 'teal',
+    href: '/member-requests',
+    badge: pendingCount,
+  };
+  const more = canManage ? [...MORE, requestsTile, ROLES_TILE] : MORE;
   const tiles = expanded ? [...PRIMARY, ...more] : PRIMARY;
 
   return (
@@ -201,9 +211,14 @@ export default function Home() {
         <SectionTitle icon="view-grid-outline" title="Explore Mandir" style={styles.section} />
         <View style={styles.grid}>
           {tiles.map((t) => (
-            <PressableScale key={t.key} onPress={() => router.push(t.href)} style={[styles.tile, { width: tileW }]} accessibilityLabel={t.title}>
+            <PressableScale key={t.key} onPress={() => router.push(t.href)} style={[styles.tile, { width: tileW }]} accessibilityLabel={t.badge ? `${t.title}, ${t.badge} waiting` : t.title}>
               <View style={[styles.tileIcon, { backgroundColor: tints[t.tint].bg }]}>
                 <Icon name={t.icon} size={22} color={tints[t.tint].fg} />
+                {t.badge ? (
+                  <View style={styles.tileBadge}>
+                    <Text style={styles.badgeText}>{t.badge > 99 ? '99+' : t.badge}</Text>
+                  </View>
+                ) : null}
               </View>
               <Text style={styles.tileTitle} numberOfLines={1}>{t.title}</Text>
               <Text style={styles.tileSub} numberOfLines={1}>{t.sub}</Text>
@@ -212,6 +227,12 @@ export default function Home() {
         </View>
         <Pressable onPress={toggleMore} style={styles.more} accessibilityRole="button">
           <Text style={styles.moreText}>{expanded ? 'See less' : `See more (${more.length})`}</Text>
+          {/* Pending member requests live under See more — flag them so admins don't miss them. */}
+          {!expanded && canManage && pendingCount ? (
+            <View style={styles.moreBadge} accessibilityLabel={`${pendingCount} member requests waiting`}>
+              <Text style={styles.badgeText}>{pendingCount > 99 ? '99+' : pendingCount}</Text>
+            </View>
+          ) : null}
           <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.brownInk} />
         </Pressable>
 
@@ -314,6 +335,8 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: GRID_PAD },
   tile: { paddingHorizontal: 4, paddingVertical: 10, alignItems: 'center' },
   tileIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  tileBadge: { position: 'absolute', top: -5, right: -7, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.red, borderWidth: 1.5, borderColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  moreBadge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center' },
   tileTitle: { fontSize: 14, fontWeight: '600', color: colors.ink, textAlign: 'center', marginTop: 8, lineHeight: 18 },
   tileSub: { fontSize: 11.5, color: colors.muted, textAlign: 'center', marginTop: 2, lineHeight: 15 },
   more: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'center', borderWidth: 1, borderColor: '#EBD8C4', backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 8, marginTop: 8 },

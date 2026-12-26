@@ -12,7 +12,7 @@ import { useAuth, useProfile } from '../../context/AuthContext';
 import { usePosts } from '../../data/posts';
 import { PREF_ROWS, useNotificationPrefs } from '../../data/notificationPrefs';
 import { useUnreadCount } from '../../data/notifications';
-import { annualTotal, canManageContent, useMyTransactions } from '../../data/remote';
+import { annualTotal, canManageContent, useMemberRequests, useMyTransactions } from '../../data/remote';
 import { usePermissions } from '../../hooks/usePermissions';
 import { fileUploadApi } from '../../Services/Api';
 import { useStore } from '../../store';
@@ -40,7 +40,9 @@ export default function ProfileScreen() {
   const [uploading, setUploading] = useState(false);
   const unread = useUnreadCount();
   const prefs = useNotificationPrefs();
-  const muted = PREF_ROWS.filter((r) => (!r.adminOnly || canManageContent(profile?.role)) && !prefs[r.key]).length;
+  const isManager = canManageContent(profile?.role);
+  const muted = PREF_ROWS.filter((r) => (!r.adminOnly || isManager) && !prefs[r.key]).length;
+  const pendingCount = useMemberRequests().data?.length ?? 0;
   const notif = usePermissions().statuses?.notifications.status;
 
   // The root layout redirects to /login once the session is gone.
@@ -129,6 +131,20 @@ export default function ProfileScreen() {
         ))}
       </Section>
 
+      {isManager ? (
+        <Section icon="shield-crown-outline" title="Committee tools">
+          <LinkRow
+            icon="account-clock"
+            tint="teal"
+            label="Member requests"
+            detail={pendingCount ? `${pendingCount} waiting for approval` : 'No pending requests'}
+            trailing={pendingCount ? <View style={styles.badge}><Text style={styles.badgeText}>{pendingCount > 99 ? '99+' : pendingCount}</Text></View> : undefined}
+            onPress={() => router.push('/member-requests')}
+          />
+          <LinkRow icon="shield-account" tint="violet" label="Roles" detail="Add and edit member roles" onPress={() => router.push('/roles')} last />
+        </Section>
+      ) : null}
+
       <Section icon="cog-outline" title="Settings">
         <LinkRow
           icon="bell-cog-outline"
@@ -168,5 +184,7 @@ const styles = StyleSheet.create({
   devLabel: { fontSize: 12, color: colors.muted, marginTop: 2 },
   reset: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 24, marginHorizontal: 16, paddingVertical: 14, borderRadius: 14, borderWidth: 1, borderColor: '#F5C9CB', backgroundColor: '#FFF5F5' },
   resetText: { color: colors.red, fontWeight: '700', fontSize: 14.5 },
+  badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center', marginRight: 4 },
+  badgeText: { color: colors.white, fontSize: 11, fontWeight: '800' },
   version: { textAlign: 'center', color: colors.faint, fontSize: 12, marginTop: 16 },
 });

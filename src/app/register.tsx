@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -17,17 +18,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthBackground, AuthButton, AuthInput, TempleMark } from '../components/AuthUI';
 import { Icon, type IconName } from '../components/Icon';
 import { Chip } from '../components/ui';
+import { MEMBER_STATUS } from '../data/remote';
 import { MemberMaster } from '../Services/Api';
 import { sendNewMemberNotification } from '../Services/NotificationServices';
-import { colors, radius, shadow } from '../theme';
+import { colors, gradients, radius, shadow } from '../theme';
 import type { Member } from '../types/Login';
 import { apiErrorMessage, toApiDate } from '../utils/apiFormat';
 
 /* ------------------------------------------------------------------ *
  * New-member registration, before login. Fills the Member fields a
  * devotee can provide in four steps, then posts to the no-login signup
- * endpoint (MemberMaster/Member/WithoutAuth). The role, photo and annual
- * payment are left for the committee, who approve the request.
+ * endpoint (MemberMaster/Member/WithoutAuth) as pending (status 1,
+ * apvRemark "pending"). The role, photo and annual payment are left for
+ * the committee, who approve the request.
  * ------------------------------------------------------------------ */
 
 const STEPS: { key: string; title: string; sub: string; icon: IconName }[] = [
@@ -163,7 +166,10 @@ export default function RegisterScreen() {
       createdOn: now.toISOString(),
       updatedBy: name,
       updatedOn: now.toISOString(),
-      // No status / role: the signup endpoint and the committee decide those.
+      // Waiting for the committee's approval. The role is assigned when they approve.
+      status: MEMBER_STATUS.pending,
+      apvRemark: 'pending',
+      roleName: "USER",
     };
     try {
       await MemberMaster.signup(member);
@@ -203,31 +209,12 @@ export default function RegisterScreen() {
           </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={styles.headerTitle}>Become a member</Text>
-            <Text style={styles.headerSub}>Step {step + 1} of {STEPS.length} · {s.title}</Text>
+            <Text style={styles.headerSub}>Membership request · about 2 minutes</Text>
           </View>
           <TempleMark size={34} />
         </View>
 
-        {/* Stepper */}
-        <View style={styles.stepper} accessibilityRole="progressbar" accessibilityValue={{ min: 1, max: STEPS.length, now: step + 1 }}>
-          {STEPS.map((st, i) => {
-            const state = i < step ? 'done' : i === step ? 'current' : 'todo';
-            return (
-              <View key={st.key} style={styles.stepItem}>
-                {i > 0 ? <View style={[styles.stepLine, i <= step && styles.stepLineOn]} /> : null}
-                <Pressable
-                  onPress={() => i < step && goTo(i)}
-                  disabled={i >= step}
-                  style={[styles.stepDot, state === 'done' && styles.stepDotDone, state === 'current' && styles.stepDotCurrent]}
-                  accessibilityLabel={`${st.title}${state === 'done' ? ', done. Go back to this step' : ''}`}
-                >
-                  <Icon name={state === 'done' ? 'check' : st.icon} size={16} color={state === 'todo' ? colors.muted : colors.white} />
-                </Pressable>
-                <Text style={[styles.stepLabel, state !== 'todo' && styles.stepLabelOn]}>{st.title}</Text>
-              </View>
-            );
-          })}
-        </View>
+        <StepProgress step={step} onJump={goTo} />
 
         <ScrollView
           ref={scrollRef}
@@ -352,6 +339,78 @@ export default function RegisterScreen() {
   );
 }
 
+/**
+ * Progress card: the current step's icon and name, a percentage, and a segmented bar that fills
+ * smoothly. Finished segments show a tick and can be tapped to go back to that step.
+ */
+function StepProgress({ step, onJump }: { step: number; onJump: (i: number) => void }) {
+  const [progress] = useState(() => new Animated.Value(step));
+  useEffect(() => {
+    Animated.timing(progress, { toValue: step, duration: 450, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [step, progress]);
+  // Segment i fills as progress moves from i - 1 to i (so the current step's segment is full).
+  const fills = useMemo(
+    () => STEPS.map((_, i) => progress.interpolate({ inputRange: [i - 1, i], outputRange: [0, 1], extrapolate: 'clamp' })),
+    [progress],
+  );
+
+  const current = STEPS[step];
+  const nextStep = STEPS[step + 1];
+  const percent = Math.round(((step + 1) / STEPS.length) * 100);
+
+  return (
+    <View
+      style={styles.progressCard}
+      accessibilityRole="progressbar"
+      accessibilityLabel={`Step ${step + 1} of ${STEPS.length}, ${current.title}`}
+      accessibilityValue={{ min: 0, max: 100, now: percent }}
+    >
+      <View style={styles.progressHead}>
+        <LinearGradient colors={gradients.saffron} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.progressIcon}>
+          <Icon name={current.icon} size={22} color={colors.white} />
+        </LinearGradient>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.progressEyebrow}>STEP {step + 1} OF {STEPS.length}</Text>
+          <Text style={styles.progressTitle}>{current.title} details</Text>
+          <Text style={styles.progressNext} numberOfLines={1}>{nextStep ? `Next: ${nextStep.title}` : 'Last step — send your request'}</Text>
+        </View>
+        <View style={styles.percent}>
+          <Text style={styles.percentText}>{percent}%</Text>
+        </View>
+      </View>
+
+      <View style={styles.segments}>
+        {STEPS.map((st, i) => {
+          const isDone = i < step;
+          const isCurrent = i === step;
+          return (
+            <Pressable
+              key={st.key}
+              onPress={() => onJump(i)}
+              disabled={!isDone}
+              style={styles.segment}
+              hitSlop={{ top: 8, bottom: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel={isDone ? `${st.title}, done. Go back to this step` : st.title}
+              accessibilityState={{ disabled: !isDone, selected: isCurrent }}
+            >
+              <View style={styles.track}>
+                <Animated.View style={[styles.fill, isDone && styles.fillDone, { transform: [{ scaleX: fills[i] }] }]} />
+              </View>
+              <View style={styles.segLabelRow}>
+                {isDone ? <Icon name="check-circle" size={12} color={colors.green} /> : null}
+                <Text style={[styles.segLabel, isDone && styles.segLabelDone, isCurrent && styles.segLabelCurrent]} numberOfLines={1}>
+                  {st.title}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 function ReviewGroup({ title, rows, onEdit }: { title: string; rows: [string, string][]; onEdit: () => void }) {
   return (
     <View style={styles.review}>
@@ -419,15 +478,23 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 20, fontWeight: '800', color: colors.ink },
   headerSub: { fontSize: 12.5, color: colors.brownInk, marginTop: 1, fontWeight: '600' },
 
-  stepper: { flexDirection: 'row', paddingHorizontal: 14, paddingTop: 6, paddingBottom: 14 },
-  stepItem: { flex: 1, alignItems: 'center' },
-  stepLine: { position: 'absolute', top: 17, right: '50%', width: '100%', height: 3, borderRadius: 2, backgroundColor: '#EBDCCB' },
-  stepLineOn: { backgroundColor: colors.saffron },
-  stepDot: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.white, borderWidth: 1.5, borderColor: '#EBDCCB', alignItems: 'center', justifyContent: 'center' },
-  stepDotDone: { backgroundColor: colors.green, borderColor: colors.green },
-  stepDotCurrent: { backgroundColor: colors.saffron, borderColor: colors.saffron, transform: [{ scale: 1.12 }], ...shadow(2, colors.saffron) },
-  stepLabel: { fontSize: 11.5, color: colors.muted, marginTop: 6, fontWeight: '600' },
-  stepLabelOn: { color: colors.brown },
+  progressCard: { marginHorizontal: 18, marginTop: 4, marginBottom: 14, padding: 14, borderRadius: radius.xl, backgroundColor: 'rgba(255,255,255,0.9)', borderWidth: 1, borderColor: 'rgba(242,140,40,0.15)', ...shadow(2) },
+  progressHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  progressIcon: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  progressEyebrow: { fontSize: 10.5, fontWeight: '800', color: colors.ember, letterSpacing: 1.2 },
+  progressTitle: { fontSize: 16.5, fontWeight: '800', color: colors.ink, marginTop: 1 },
+  progressNext: { fontSize: 12, color: colors.muted, marginTop: 1 },
+  percent: { minWidth: 52, height: 30, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: colors.saffronSoft, alignItems: 'center', justifyContent: 'center' },
+  percentText: { fontSize: 13, fontWeight: '800', color: colors.ember },
+  segments: { flexDirection: 'row', gap: 6, marginTop: 14 },
+  segment: { flex: 1 },
+  track: { height: 6, borderRadius: 3, backgroundColor: '#F1E4D6', overflow: 'hidden' },
+  fill: { flex: 1, borderRadius: 3, backgroundColor: colors.saffron, transformOrigin: 'left' },
+  fillDone: { backgroundColor: colors.green },
+  segLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 6 },
+  segLabel: { fontSize: 11, fontWeight: '600', color: colors.muted },
+  segLabelDone: { color: colors.green },
+  segLabelCurrent: { color: colors.ember, fontWeight: '800' },
 
   card: { backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: radius.xl, borderWidth: 1, borderColor: 'rgba(242,140,40,0.15)', padding: 20, ...shadow(3) },
   cardTitle: { fontSize: 17, fontWeight: '700', color: colors.ink, marginBottom: 18 },

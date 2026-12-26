@@ -7,7 +7,7 @@ import { ChipsSkeleton, FormSkeleton } from '../components/Skeleton';
 import { toast } from '../components/Toast';
 import { Chip } from '../components/ui';
 import { useAuth, useProfile } from '../context/AuthContext';
-import { canManageContent, reloadMembers, useMembers, useRoles } from '../data/remote';
+import { canManageContent, MEMBER_STATUS, reloadMembers, useAllMembers, useRoles } from '../data/remote';
 import { fileUploadApi, MemberMaster } from '../Services/Api';
 import { colors } from '../theme';
 import type { Member } from '../types/Login';
@@ -20,7 +20,8 @@ const MARITAL = ['Unmarried', 'Married', 'Widowed'];
 export default function MemberFormScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const profile = useProfile();
-  const { data: members, loading, error, reload, stale } = useMembers();
+  // Includes pending requests, so a new member can't take a username someone has already asked for.
+  const { data: members, loading, error, reload, stale } = useAllMembers();
 
   if (!canManageContent(profile?.role)) return <NotAllowed message="Only the Admin or President can add or edit members." />;
   if (!id) return <MemberForm members={members ?? []} />;
@@ -127,7 +128,7 @@ function MemberForm({ members, existing }: { members: Member[]; existing?: Membe
         const { token: _token, ...rest } = existing;
         await MemberMaster.post({ ...rest, ...fields, updatedBy: by, updatedOn: now });
       } else {
-        await MemberMaster.post({ ...fields, password, createdBy: by, createdOn: now, updatedBy: by, updatedOn: now, status: 0 });
+        await MemberMaster.post({ ...fields, password, createdBy: by, createdOn: now, updatedBy: by, updatedOn: now, status: MEMBER_STATUS.active });
       }
       await reloadMembers();
       toast(isEdit ? 'Member updated' : 'Member added', 'account-check');

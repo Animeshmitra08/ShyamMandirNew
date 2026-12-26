@@ -150,7 +150,8 @@ export function notificationRoute(data?: Record<string, unknown>): Href | null {
     case 'event_day':
       return eventId ? { pathname: '/event/[id]', params: { id: eventId } } : '/events';
     case 'new_member':
-      return '/committee';
+      // Pending members aren't on the Committee list; the request is reviewed here.
+      return '/member-requests';
     case 'announcement':
       return '/announcements';
     case 'new_post':

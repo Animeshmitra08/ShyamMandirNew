@@ -8,7 +8,7 @@ import { ToastHost } from '../components/Toast';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { useNotificationPrefs } from '../data/notificationPrefs';
 import { reloadNotificationsFromDisk } from '../data/notifications';
-import { useEvents } from '../data/remote';
+import { memberAccess, useEvents } from '../data/remote';
 import {
   cancelEventDayReminders,
   clearNotificationNavigator,
@@ -40,7 +40,7 @@ async function deviceId(): Promise<string> {
  * Screens with a white top bar, where the app's white status bar icons would be invisible,
  * so they get black icons instead. Every other screen has a saffron header and keeps white icons.
  */
-const DARK_STATUS_BAR_ROUTES = ['add-event', 'add-seva', 'create-post', 'role-form', 'member-form', 'announcement-form', 'login', 'register'];
+const DARK_STATUS_BAR_ROUTES = ['add-event', 'add-seva', 'create-post', 'role-form', 'member-form', 'announcement-form', 'login', 'register', 'approval'];
 
 /** The scheduler reads the API's event fields; rebuild just those from the app's event. */
 const toReminderEvent = (e: TempleEvent) =>
@@ -80,32 +80,40 @@ function RootNavigator() {
   const scrolledUnder = useScreenScrolled(route);
   const statusBarStyle = DARK_STATUS_BAR_ROUTES.includes(route) || scrolledUnder ? 'dark' : 'light';
 
+  // Pending, rejected and removed members can sign in but only see the approval status screen.
+  const access = user ? memberAccess(user) : null;
+  const approved = access === 'active';
+
   useEffect(() => {
     if (isLoading) return;
 
     // Screens a signed-out visitor may use.
     const inAuthGroup = segments[0] === 'login' || segments[0] === 'register';
+    const onApproval = segments[0] === 'approval';
 
     if (!user && !inAuthGroup) {
       // Not signed in → send to login
       router.replace('/login');
-    } else if (user && inAuthGroup) {
-      // Signed in → send to main tabs
+    } else if (user && !approved && !onApproval) {
+      // Signed in but not approved (yet) → status screen only
+      router.replace('/approval');
+    } else if (user && approved && (inAuthGroup || onApproval)) {
+      // Signed in and approved → send to main tabs
       router.replace('/(tabs)');
     }
-  }, [isLoading, user, segments]);
+  }, [isLoading, user, approved, segments]);
 
-  // Push notifications: start once a member is signed in, and let notification taps navigate.
+  // Push notifications: start once an approved member is signed in, and let notification taps navigate.
   const userId = user?.id;
   useEffect(() => {
-    if (!user) return;
+    if (!user || !approved) return;
     setCurrentUserForNotifications(user);
     setNotificationNavigator((href) => router.push(href));
     deviceId().then(initializeNotifications).catch(() => {});
     return clearNotificationNavigator;
-    // Restart only when a different member signs in, not on every profile edit.
+    // Restart only when a different member signs in or gets approved, not on every profile edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+  }, [userId, approved]);
 
   // Pushes saved by the background handler while the app was closed appear when it reopens.
   useEffect(() => {
@@ -118,7 +126,7 @@ function RootNavigator() {
   return (
     <>
     <StatusBar style={statusBarStyle} animated />
-    {user ? <EventReminders /> : null}
+    {user && approved ? <EventReminders /> : null}
     <Stack
       screenOptions={{
         headerShown: false,
@@ -128,6 +136,7 @@ function RootNavigator() {
     >
       <Stack.Screen name="login" options={{ animation: 'fade' }} />
       <Stack.Screen name="register" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="approval" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="index" options={{ animation: 'fade' }} />
       <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
       <Stack.Screen

@@ -1,5 +1,5 @@
 import { File, Paths } from 'expo-file-system';
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { IconName } from '../components/Icon';
 import { EventsApi, galleryApi, MemberMaster, RoleMasterApi, ServiceApi, TransactionApi } from '../Services/Api';
 import type { GalleryItem } from '../types/GalleryTypes';
@@ -263,6 +263,21 @@ export const roleRank = (role: string) => {
   return i === -1 ? ROLE_ORDER.length : i;
 };
 
+/**
+ * MemberMaster `status` values. Members differ from every other table, where 1 means deleted.
+ * Documented in README.md — keep the two in step.
+ */
+export const MEMBER_STATUS = {
+  /** Approved member; can sign in and shows in the Committee list. */
+  active: 0,
+  /** Self-registered, waiting for the Admin / President to approve. */
+  pending: 1,
+  /** Request turned down by the Admin / President. */
+  rejected: 2,
+  /** Member removed. */
+  deleted: 3,
+} as const;
+
 /** Fields kept in the on-device members cache — enough to draw the list and profile pages. */
 const CACHED_MEMBER_FIELDS = [
   'id', 'memberID', 'username', 'fullname', 'fathers', 'email', 'images', 'mobileNo', 'address',
@@ -273,7 +288,11 @@ const membersResource = createResource(
   async () => {
     // Every member, whatever their role — the Members screen is a full directory.
     const rows = await MemberMaster.getAll();
-    return rows.filter((m) => !isDeleted(m.status));
+    // Keep active and pending members; rejected and deleted ones are hidden everywhere.
+    return rows.filter((m) => {
+      const s = Number(m.status);
+      return s !== MEMBER_STATUS.rejected && s !== MEMBER_STATUS.deleted;
+    });
   },
   {
     file: 'members-cache.v1.json',
@@ -288,7 +307,47 @@ const membersResource = createResource(
   },
 );
 
-export const useMembers = () => membersResource.use();
+export type MemberAccess = 'active' | 'pending' | 'rejected' | 'deleted';
+
+/**
+ * What a member's status allows. Reads `Status` too: the login response isn't normalized,
+ * so the signed-in member may carry either casing. Unknown values count as active.
+ */
+export function memberAccess(m: Partial<Member> | null | undefined): MemberAccess {
+  const raw = (m as { status?: unknown; Status?: unknown } | null | undefined);
+  const s = Number(raw?.status ?? raw?.Status ?? MEMBER_STATUS.active);
+  if (s === MEMBER_STATUS.pending) return 'pending';
+  if (s === MEMBER_STATUS.rejected) return 'rejected';
+  if (s === MEMBER_STATUS.deleted) return 'deleted';
+  return 'active';
+}
+
+/** A self-registered member waiting for the committee's approval (see app/register.tsx). */
+export const isPendingMember = (m: Pick<Member, 'status'>) => Number(m.status) === MEMBER_STATUS.pending;
+
+/** Approved members only — the Committee list, profiles and role counts. Pending requests are hidden. */
+export function useMembers() {
+  const res = membersResource.use();
+  const data = useMemo(() => res.data?.filter((m) => !isPendingMember(m)), [res.data]);
+  return { ...res, data };
+}
+
+/** Every member including pending requests — e.g. to keep usernames unique. */
+export const useAllMembers = () => membersResource.use();
+
+/** Membership requests waiting for approval, newest first. */
+export function useMemberRequests() {
+  const res = membersResource.use();
+  const data = useMemo(
+    () =>
+      res.data
+        ?.filter(isPendingMember)
+        .sort((a, b) => (new Date(b.createdOn).getTime() || 0) - (new Date(a.createdOn).getTime() || 0)),
+    [res.data],
+  );
+  return { ...res, data };
+}
+
 export const reloadMembers = () => membersResource.load(true);
 
 const rolesResource = createResource(async () => {

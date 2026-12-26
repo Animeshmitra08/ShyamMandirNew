@@ -32,6 +32,19 @@ npx eas-cli@latest build -p android --profile preview   # installable APK
 
 Login, your profile, committee members, events, sevas and transactions come from the backend API (`EXPO_PUBLIC_API_URL`, see `src/Services/Api.ts` and `src/data/remote.ts`). Community posts, likes, comments, RSVPs and the jap count are still saved on the device with expo-secure-store.
 
+## Member status values
+
+`MemberMaster.status` uses its own values. They differ from every other table (events, sevas, roles, gallery, transactions), where `1` means deleted.
+
+| `status` | Meaning | Where it's set | Shown in the app |
+|---|---|---|---|
+| `0` | **Active**: approved member | Admin / President approves a request, or adds a member directly | Committee list, profiles, role counts |
+| `1` | **Pending**: waiting for approval | Self-registration (`/register`), sent with `apvRemark: "pending"` | Only on **Member Requests** (Admin / President) |
+| `2` | **Rejected** | Admin / President rejects a request; `apvRemark` is `"rejected"` or `"rejected: <remark>"` | Hidden everywhere |
+| `3` | **Deleted** | Member removed | Hidden everywhere |
+
+When a request is approved, `apvRemark` is set to the approver's remark, or `"approved"` if they leave it empty. The values are defined once, as `MEMBER_STATUS` in `src/data/remote.ts`; update both places together if they change. If a pending, rejected or deleted member signs in, they only see the **approval status** screen (`/approval`). It shows where their request stands and the committee's remark, re-checks the status when opened, when the app returns to the foreground, or on **Check status**, and moves them into the app as soon as they're approved. Push notifications and event reminders start only after approval.
+
 ## Improvements over the original
 
 - Schedule badges and the next-aarti countdown are computed from the device clock instead of being static.
