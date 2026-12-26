@@ -1,8 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { Animated, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, gradients } from '../theme';
+import { colors, gradients, shadow } from '../theme';
+import { setScreenScrolled } from '../utils/scrolledScreens';
 import { Icon, type IconName } from './Icon';
 import { goBack } from './ScreenHeader';
 import { Avatar, PressableScale, StatStrip } from './ui';
@@ -20,16 +21,45 @@ type Props = {
   onAvatarPress?: () => void;
   footer?: ReactNode;
   bottomSpace?: number;
+  /** Route name, so the root layout can switch to dark status bar icons over the white band. */
+  scrollKey?: string;
   children: ReactNode;
 };
 
 /** Shared layout for My Profile and committee Member Profile. */
-export function ProfileView({ title, subtitle, name, avatar, roleLabel, roleIcon, stats, showBack, headerRight, onAvatarPress, footer, bottomSpace = 40, children }: Props) {
+export function ProfileView({ title, subtitle, name, avatar, roleLabel, roleIcon, stats, showBack, headerRight, onAvatarPress, footer, bottomSpace = 40, scrollKey, children }: Props) {
   const insets = useSafeAreaInsets();
+
+  // White band behind the status bar once the saffron header scrolls up under it.
+  const [scrollY] = useState(() => new Animated.Value(0));
+  const [headerH, setHeaderH] = useState(0);
+  // Scroll distance at which the header's bottom (above its rounded corners) reaches the status bar.
+  const gone = Math.max(headerH - insets.top - 24, 1);
+  const onScroll = useMemo(
+    () =>
+      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+        useNativeDriver: true,
+        listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => scrollKey && setScreenScrolled(scrollKey, e.nativeEvent.contentOffset.y > gone - 30),
+      }),
+    [scrollY, gone, scrollKey],
+  );
+  // A closed Member Profile mustn't leave the flag set for the next one, which opens at the top.
+  useEffect(() => () => { if (scrollKey) setScreenScrolled(scrollKey, false); }, [scrollKey]);
+  const bandFade = scrollY.interpolate({ inputRange: [gone - 60, gone - 10], outputRange: [0, 1], extrapolate: 'clamp' });
+  // The header's contents ease out as they scroll away.
+  const contentFade = scrollY.interpolate({ inputRange: [0, Math.max(gone - 40, 1)], outputRange: [1, 0.2], extrapolate: 'clamp' });
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: bottomSpace }} showsVerticalScrollIndicator={false}>
-        <LinearGradient colors={gradients.header} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.header, { paddingTop: insets.top + 8 }]}>
+      <Animated.ScrollView contentContainerStyle={{ paddingBottom: bottomSpace }} showsVerticalScrollIndicator={false} scrollEventThrottle={16} onScroll={onScroll}>
+        <LinearGradient
+          colors={gradients.header}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.header, { paddingTop: insets.top + 8 }]}
+          onLayout={(e) => setHeaderH(e.nativeEvent.layout.height)}
+        >
+          <Animated.View style={{ opacity: contentFade }}>
           <View style={styles.topRow}>
             {showBack ? (
               <PressableScale onPress={goBack} style={styles.round} accessibilityLabel="Go back" hitSlop={8}>
@@ -63,12 +93,14 @@ export function ProfileView({ title, subtitle, name, avatar, roleLabel, roleIcon
               <Text style={styles.activeText}>Active Member</Text>
             </View>
           </View>
+          </Animated.View>
         </LinearGradient>
         <View style={{ marginTop: -34, paddingHorizontal: 18 }}>
           <StatStrip items={stats} />
         </View>
         {children}
-      </ScrollView>
+      </Animated.ScrollView>
+      <Animated.View pointerEvents="none" style={[styles.statusBand, { height: insets.top, opacity: bandFade }]} />
       {footer}
     </View>
   );
@@ -83,6 +115,7 @@ export function HeaderRoundButton({ icon, onPress, label }: { icon: IconName; on
 }
 
 const styles = StyleSheet.create({
+  statusBand: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.white, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E9DDD1', ...shadow(1) },
   header: { paddingHorizontal: 16, paddingBottom: 54, borderBottomLeftRadius: 32, borderBottomRightRadius: 32 },
   topRow: { flexDirection: 'row', alignItems: 'center' },
   round: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' },

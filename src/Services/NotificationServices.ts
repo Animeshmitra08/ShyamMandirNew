@@ -19,7 +19,9 @@ import * as SecureStore from 'expo-secure-store';
 import * as Device from 'expo-device';
 import * as FileSystem from 'expo-file-system/legacy';
 import type { Href } from 'expo-router';
-import { addNotification, markRead, notificationRoute } from '../data/notifications';
+import { Linking, Platform } from 'react-native';
+import { isNotificationWanted } from '../data/notificationPrefs';
+import { addNotification, markRead, notificationRoute, typeOf } from '../data/notifications';
 import { getFirebaseToken, getImageUrl, MemberMaster, postNotification, postTokenToDatabase } from './Api';
 import { getAuthToken } from './AuthToken';
 import { Member } from '../types/Login';
@@ -136,7 +138,11 @@ type RemoteLike = {
   data?: Record<string, unknown>;
 };
 
+/** Muted in Notification settings? Tapped notifications are still listed — the member chose to open them. */
+const isMuted = (data?: Record<string, unknown>) => !isNotificationWanted(typeOf(data));
+
 export const saveRemoteMessage = (m: RemoteLike, read = false) =>
+  (read || !isMuted(m.data)) &&
   addNotification({
     id: m.messageId,
     title: m.notification?.title ?? String(m.data?.title ?? ''),
@@ -234,6 +240,8 @@ const startNotifications = async (deviceId: string) => {
 
   // Foreground notifications (only once)
   onMessage(messaging, async remoteMessage => {
+    // Muted in Notification settings: no banner and no inbox entry
+    if (isMuted(remoteMessage.data)) return;
     // Record it in the inbox first, so it's listed even if displaying fails
     saveRemoteMessage(remoteMessage);
     const inboxId = remoteMessage.messageId;
@@ -712,6 +720,8 @@ export const sendAnnouncementNotification = async (a: { title: string; message: 
 // per-event ids make rescheduling idempotent: calling this again after every
 // fetch updates changed events and cancels reminders for removed ones.
 export const scheduleEventDayReminders = async (events: TempleEvent[]) => {
+  // Turned off in Notification settings — drop any already scheduled
+  if (!isNotificationWanted('event_day')) return cancelEventDayReminders();
   try {
     // Idempotent — ensures the channel exists even before full init
     await notifee.createChannel({
@@ -787,6 +797,45 @@ export const scheduleEventDayReminders = async (events: TempleEvent[]) => {
   } catch (error: any) {
     console.log('Event reminder scheduling failed:', error?.message ?? error);
   }
+};
+
+/** Cancel every scheduled day-of-event reminder on this phone. */
+export const cancelEventDayReminders = async () => {
+  try {
+    const ids = await notifee.getTriggerNotificationIds();
+    await Promise.all(ids.filter((id) => id.startsWith('event-')).map((id) => notifee.cancelTriggerNotification(id)));
+  } catch (error: any) {
+    console.log('Cancelling event reminders failed:', error?.message ?? error);
+  }
+};
+
+/** How many day-of-event reminders are waiting to fire on this phone. */
+export const countEventDayReminders = async () => {
+  try {
+    return (await notifee.getTriggerNotificationIds()).filter((id) => id.startsWith('event-')).length;
+  } catch {
+    return 0;
+  }
+};
+
+/** The phone's notification settings for this app (Android: the app's channel, for sound and vibration). */
+export const openSystemNotificationSettings = async (channel = false) => {
+  try {
+    await notifee.openNotificationSettings(channel && Platform.OS === 'android' ? CHANNEL_ID : undefined);
+  } catch {
+    await Linking.openSettings().catch(() => {});
+  }
+};
+
+/** Show a notification on this phone right now, to check alerts appear and make a sound. */
+export const sendTestNotification = async () => {
+  await notifee.createChannel({ id: CHANNEL_ID, name: 'Pickup Notifications', importance: AndroidImportance.HIGH, sound: 'notification2' });
+  await notifee.displayNotification({
+    title: '🔔 Test notification',
+    body: 'Notifications are working on this phone. Jai Shri Shyam 🙏',
+    data: { type: 'test' },
+    android: { channelId: CHANNEL_ID, pressAction: { id: 'default', launchActivity: 'default' } },
+  });
 };
 
 export const resetNotificationService = async () => {

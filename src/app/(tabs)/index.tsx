@@ -2,7 +2,18 @@ import { Image } from 'expo-image';
 import { type Href, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useMemo, useRef, useState } from 'react';
-import { Animated, LayoutAnimation, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  Animated,
+  LayoutAnimation,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnnouncementCard } from '../../components/AnnouncementCard';
 import { DonateSheet, type DonateIntent } from '../../components/DonateSheet';
@@ -23,9 +34,12 @@ import { QUOTES } from '../../data/seed';
 import { useNow } from '../../hooks/useNow';
 import { colors, gradients, radius, shadow, tints, type TintName } from '../../theme';
 import { countdown, dayOfYear, fullDate, greeting, to12h } from '../../utils/format';
+import { setScreenScrolled } from '../../utils/scrolledScreens';
 import { nextAarti, scheduleWithStatus, seasonalCampaign, upcomingEvents } from '../../utils/temple';
 
 const GRID_PAD = 12;
+/** Hero photo height below the status bar. */
+const HERO_H = 290;
 
 type Tile = { key: string; title: string; sub: string; icon: IconName; tint: TintName; href: Href };
 
@@ -68,6 +82,26 @@ export default function Home() {
   const [donate, setDonate] = useState<DonateIntent | null>(null);
   const quoteFade = useRef(new Animated.Value(1)).current;
 
+  /* ---------- scroll animations (all on the native thread) ---------- */
+  const [scrollY] = useState(() => new Animated.Value(0));
+  // Scroll distance at which the hero's bottom edge reaches the status bar.
+  const heroGone = HERO_H;
+  const onScroll = useMemo(
+    () =>
+      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+        useNativeDriver: true,
+        // Dark status bar icons once the white band is mostly in.
+        listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => setScreenScrolled('index', e.nativeEvent.contentOffset.y > heroGone - 50),
+      }),
+    [scrollY, heroGone],
+  );
+  const bandFade = scrollY.interpolate({ inputRange: [heroGone - 90, heroGone - 30], outputRange: [0, 1], extrapolate: 'clamp' });
+  const heroShift = scrollY.interpolate({ inputRange: [-150, 0, heroGone], outputRange: [-75, 0, heroGone * 0.5], extrapolateRight: 'clamp' });
+  const heroScale = scrollY.interpolate({ inputRange: [-150, 0], outputRange: [1.35, 1], extrapolateRight: 'clamp' });
+  const heroTextFade = scrollY.interpolate({ inputRange: [0, 170], outputRange: [1, 0], extrapolate: 'clamp' });
+  const heroTextShift = scrollY.interpolate({ inputRange: [0, 170], outputRange: [0, 28], extrapolate: 'clamp' });
+  const actionsFade = scrollY.interpolate({ inputRange: [0, heroGone - 120], outputRange: [1, 0], extrapolate: 'clamp' });
+
   const g = greeting(now.getHours());
   const schedule = useMemo(() => scheduleWithStatus(now), [now]);
   const next = useMemo(() => nextAarti(now), [now]);
@@ -92,11 +126,20 @@ export default function Home() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE + insets.bottom }} showsVerticalScrollIndicator={false}>
+      <Animated.ScrollView
+        contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE + insets.bottom }}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={onScroll}
+      >
         {/* Hero */}
-        <View style={{ height: 290 + insets.top }}>
-          <Image source={LOCAL_IMAGES.hero} style={StyleSheet.absoluteFill} contentFit="cover" />
+        <View style={{ height: HERO_H + insets.top, overflow: 'hidden' }}>
+          {/* Parallax: the photo moves at half speed while scrolling, and stretches on an iOS pull-down. */}
+          <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateY: heroShift }, { scale: heroScale }] }]}>
+            <Image source={LOCAL_IMAGES.hero} style={StyleSheet.absoluteFill} contentFit="cover" />
+          </Animated.View>
           <LinearGradient colors={gradients.heroFade} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+          <Animated.View style={[StyleSheet.absoluteFill, { opacity: actionsFade }]} pointerEvents="box-none">
           <PressableScale
             onPress={() => router.push('/notifications')}
             style={[styles.heroBell, { top: insets.top + 10 }]}
@@ -112,7 +155,8 @@ export default function Home() {
           <PressableScale onPress={() => router.push('/profile')} style={[styles.heroAvatar, { top: insets.top + 10 }]} accessibilityLabel="My profile">
             <Avatar name={name} uri={profile?.avatar} size={38} ring />
           </PressableScale>
-          <View style={styles.heroText}>
+          </Animated.View>
+          <Animated.View style={[styles.heroText, { opacity: heroTextFade, transform: [{ translateY: heroTextShift }] }]}>
             <View style={styles.row}>
               <Icon name="om" size={14} color={colors.gold} />
               <Text style={styles.eyebrow}>{g.hi}</Text>
@@ -122,7 +166,7 @@ export default function Home() {
               <Icon name="calendar-month-outline" size={13} color="rgba(255,255,255,0.8)" />
               <Text style={styles.date}>{fullDate(now)}</Text>
             </View>
-          </View>
+          </Animated.View>
         </View>
 
         {/* Quote */}
@@ -233,7 +277,11 @@ export default function Home() {
             postsLoading ? <PostListSkeleton count={1} /> : <Text style={styles.noEvents}>No community posts yet.</Text>
           ) : null}
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
+
+      {/* White band behind the status bar, fading in as the hero photo scrolls under it. */}
+      <Animated.View pointerEvents="none" style={[styles.statusBand, { height: insets.top, opacity: bandFade }]} />
+
       <DonateSheet intent={donate} onClose={() => setDonate(null)} />
     </View>
   );
@@ -244,6 +292,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   section: { marginHorizontal: 16, marginTop: 28, marginBottom: 12 },
   heroAvatar: { position: 'absolute', right: 16 },
+  statusBand: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.white, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E9DDD1', ...shadow(1) },
   // Sits left of the 38px avatar (+2px ring each side) with a 10px gap.
   heroBell: { position: 'absolute', right: 16 + 42 + 10, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(0,0,0,0.28)', alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -2, right: -4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.red, borderWidth: 1.5, borderColor: colors.white, alignItems: 'center', justifyContent: 'center' },

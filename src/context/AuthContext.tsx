@@ -5,7 +5,7 @@ import { registerLogoutCallback, setAuthToken } from '../Services/AuthToken';
 import { validateToken } from '../Services/JwtServices';
 import { clearNotifications } from '../data/notifications';
 import { clearRemoteData, toProfile } from '../data/remote';
-import { resetNotificationService } from '../Services/NotificationServices';
+import { cancelEventDayReminders, resetNotificationService } from '../Services/NotificationServices';
 import type { Profile } from '../types';
 import type { Member, LoginRequest } from '../types/Login';
 
@@ -94,6 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Stop this phone receiving the member's pushes and empty their inbox.
     clearNotifications();
     resetNotificationService().catch(() => {});
+    cancelEventDayReminders();
     await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
     await SecureStore.deleteItemAsync(USER_KEY).catch(() => {});
   }, []);

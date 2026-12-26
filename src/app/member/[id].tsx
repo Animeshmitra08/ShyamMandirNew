@@ -49,6 +49,7 @@ export default function MemberProfile() {
       roleLabel={(m.roleName || 'Member').toUpperCase()}
       roleIcon="shield-account"
       showBack
+      scrollKey="member"
       headerRight={
         canManage ? (
           <HeaderIconButton icon="account-edit-outline" label="Edit member" onPress={() => router.push({ pathname: '/member-form', params: { id: m.id } })} />

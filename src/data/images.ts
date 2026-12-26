@@ -6,6 +6,8 @@ export const LOCAL_IMAGES = {
   deity: require('../../assets/images/deity.jpg'),
   hero: require('../../assets/images/hero.jpg'),
   logo: require('../../assets/images/logo.png'),
+  /** Cream mandala — login and registration background. */
+  loginBg: require('../../assets/loginbg1.jpg'),
   post1: require('../../assets/images/post1.jpg'),
   post2: require('../../assets/images/post2.jpg'),
   sevaPushpa: require('../../assets/images/seva_pushpa.jpg'),

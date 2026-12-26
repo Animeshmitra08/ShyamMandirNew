@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type ReactNode, useRef } from 'react';
 import {
-  ActivityIndicator, Animated, Pressable, ScrollView, type StyleProp, StyleSheet, Text, View, type ViewStyle,
+  ActivityIndicator, Animated, Pressable, ScrollView, type StyleProp, StyleSheet, Switch, Text, View, type ViewStyle,
 } from 'react-native';
 import { img } from '../data/images';
 import { colors, gradients, radius, shadow, tints, type TintName } from '../theme';
@@ -184,15 +184,66 @@ export function InfoRow({ icon, tint, label, value, onPress, last }: { icon: Ico
 }
 
 /* ---------- LinkRow: tappable navigation row ---------- */
-export function LinkRow({ icon, tint, label, onPress, last }: { icon: IconName; tint: TintName; label: string; onPress: () => void; last?: boolean }) {
+export function LinkRow({ icon, tint, label, detail, trailing, onPress, last }: {
+  icon: IconName; tint: TintName; label: string;
+  /** Small grey line under the label (e.g. current status). */
+  detail?: string;
+  /** Shown before the chevron (e.g. a badge). */
+  trailing?: ReactNode;
+  onPress: () => void; last?: boolean;
+}) {
   const t = tints[tint];
   return (
-    <Pressable onPress={onPress} android_ripple={{ color: colors.line }} accessibilityRole="button" style={[styles.infoRow, !last && styles.infoDivider]}>
+    <Pressable
+      onPress={onPress}
+      android_ripple={{ color: colors.line }}
+      accessibilityRole="button"
+      accessibilityLabel={detail ? `${label}. ${detail}` : label}
+      style={[styles.infoRow, !last && styles.infoDivider]}
+    >
       <View style={[styles.infoIcon, { backgroundColor: t.bg, width: 36, height: 36 }]}>
         <Icon name={icon} size={18} color={t.fg} />
       </View>
-      <Text style={{ flex: 1, fontSize: 15, color: colors.ink, fontWeight: '500' }}>{label}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 15, color: colors.ink, fontWeight: '500' }}>{label}</Text>
+        {detail ? <Text style={{ fontSize: 12, color: colors.muted, marginTop: 2 }} numberOfLines={2}>{detail}</Text> : null}
+      </View>
+      {trailing}
       <Icon name="chevron-right" size={20} color={colors.faint} />
+    </Pressable>
+  );
+}
+
+/* ---------- SwitchRow: on/off setting ---------- */
+export function SwitchRow({ icon, tint, label, detail, value, onChange, disabled, last }: {
+  icon: IconName; tint: TintName; label: string; detail?: string;
+  value: boolean; onChange: (v: boolean) => void; disabled?: boolean; last?: boolean;
+}) {
+  const t = tints[tint];
+  return (
+    <Pressable
+      onPress={() => !disabled && onChange(!value)}
+      android_ripple={disabled ? undefined : { color: colors.line }}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value, disabled }}
+      accessibilityLabel={detail ? `${label}. ${detail}` : label}
+      style={[styles.infoRow, !last && styles.infoDivider, disabled && { opacity: 0.5 }]}
+    >
+      <View style={[styles.infoIcon, { backgroundColor: t.bg, width: 36, height: 36 }]}>
+        <Icon name={icon} size={18} color={t.fg} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 15, color: colors.ink, fontWeight: '500' }}>{label}</Text>
+        {detail ? <Text style={{ fontSize: 12, color: colors.muted, marginTop: 2 }}>{detail}</Text> : null}
+      </View>
+      <Switch
+        value={value}
+        onValueChange={onChange}
+        disabled={disabled}
+        trackColor={{ true: colors.saffron, false: '#D9CBBE' }}
+        thumbColor={colors.white}
+        importantForAccessibility="no"
+      />
     </Pressable>
   );
 }

@@ -10,7 +10,10 @@ import { toast } from '../../components/Toast';
 import { Card, InfoRow, LinkRow, Section } from '../../components/ui';
 import { useAuth, useProfile } from '../../context/AuthContext';
 import { usePosts } from '../../data/posts';
-import { annualTotal, useMyTransactions } from '../../data/remote';
+import { PREF_ROWS, useNotificationPrefs } from '../../data/notificationPrefs';
+import { useUnreadCount } from '../../data/notifications';
+import { annualTotal, canManageContent, useMyTransactions } from '../../data/remote';
+import { usePermissions } from '../../hooks/usePermissions';
 import { fileUploadApi } from '../../Services/Api';
 import { useStore } from '../../store';
 import { colors, tints, type TintName } from '../../theme';
@@ -35,6 +38,10 @@ export default function ProfileScreen() {
   const offered = transactions.reduce((n, t) => n + t.transAmount, 0);
 
   const [uploading, setUploading] = useState(false);
+  const unread = useUnreadCount();
+  const prefs = useNotificationPrefs();
+  const muted = PREF_ROWS.filter((r) => (!r.adminOnly || canManageContent(profile?.role)) && !prefs[r.key]).length;
+  const notif = usePermissions().statuses?.notifications.status;
 
   // The root layout redirects to /login once the session is gone.
   if (!profile) return null;
@@ -72,6 +79,7 @@ export default function ProfileScreen() {
       onAvatarPress={pickAvatar}
       headerRight={<HeaderRoundButton icon="pencil" label="Edit profile" onPress={() => router.push('/edit-profile')} />}
       bottomSpace={TAB_BAR_SPACE + insets.bottom}
+      scrollKey="profile"
       stats={[
         { value: since ? tenure(profile.memberSince) : '—', label: 'Tenure' },
         { value: since ? mediumDate(since) : '—', label: 'Member Since' },
@@ -119,6 +127,26 @@ export default function ProfileScreen() {
         {LINKS.map((l, i) => (
           <LinkRow key={l.label} icon={l.icon} tint={l.tint} label={l.label} onPress={() => router.push(l.href)} last={i === LINKS.length - 1} />
         ))}
+      </Section>
+
+      <Section icon="cog-outline" title="Settings">
+        <LinkRow
+          icon="bell-cog-outline"
+          tint="orange"
+          label="Notifications"
+          detail={
+            notif === 'denied' ? 'Blocked on this phone' : notif === 'undetermined' ? 'Not set up yet' : muted ? `${muted} ${muted === 1 ? 'type' : 'types'} muted` : 'All alerts on'
+          }
+          onPress={() => router.push('/notification-settings')}
+        />
+        <LinkRow
+          icon="bell-outline"
+          tint="violet"
+          label="Notification inbox"
+          detail={unread ? `${unread} unread` : 'You’re all caught up'}
+          onPress={() => router.push('/notifications')}
+        />
+        <LinkRow icon="shield-lock-outline" tint="teal" label="App permissions" detail="Notifications, photos and camera" onPress={() => router.push('/permissions')} last />
       </Section>
 
       <Pressable onPress={confirmLogout} style={styles.reset} accessibilityRole="button">
